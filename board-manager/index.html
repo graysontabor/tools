@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Board Manager</title>
+  <link rel="stylesheet" href="css/styles.css">
+  <!-- Third-party libraries (bundled locally in /lib so the app never depends on a CDN) -->
+  <script src="lib/pptxgen.bundle.js"></script>   <!-- builds the framework slide deck (.pptx) -->
+  <script src="lib/docx.umd.js"></script>         <!-- builds the meeting minutes (.docx) -->
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">B</span>
+      <span>Board Manager</span>
+    </div>
+    <nav class="nav" id="nav">
+      <a href="#/" data-route="dashboard">Dashboard</a>
+      <a href="#/meetings" data-route="meetings">Meetings</a>
+      <a href="#/companies" data-route="companies">Companies</a>
+      <a href="#/people" data-route="people">Board members</a>
+      <a href="#/settings" data-route="settings">Settings</a>
+    </nav>
+    <div class="save-status" id="save-status"></div>
+  </header>
+
+  <div id="banner"></div>
+  <main id="app" class="container"></main>
+  <div id="modal-root"></div>
+  <div id="toast-root"></div>
+
+  <!-- App entry point. Each file in /js has one job; start with js/app.js. -->
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
