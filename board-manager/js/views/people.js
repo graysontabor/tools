@@ -1,21 +1,26 @@
 /* Board members (people): directory and individual profile. */
-import { store, mutate, person, company, companyName, seatsForPerson, isCurrentSeat, attendance, meetingTitle, sortedMeetings, deletePerson } from '../state.js';
+import { store, mutate, person, company, companyName, seatsForPerson, isCurrentSeat, attendance, meetingTitle, sortedMeetings, deletePerson, HONORIFICS, listName, shortName } from '../state.js';
 import { esc, uid, modal, confirmDialog, toast, formData, fmtDateShort, maskTin, $, $$ } from '../utils.js';
 import { editSeat } from './companies.js';
 
 /* Shared person form (also used when adding a seat for a new person). */
 export function personForm(p) {
   return `<div class="form-grid">
-    <label class="field"><span>Full name</span><input type="text" name="name" value="${esc(p.name)}"></label>
+    <div class="row" style="gap:8px;flex-wrap:nowrap">
+      <label class="field" style="width:90px"><span>Title</span>
+        <select name="honorific">${HONORIFICS.map(h => `<option value="${h}" ${p.honorific === h ? 'selected' : ''}>${h || 'None'}</option>`).join('')}</select></label>
+      <label class="field" style="flex:1"><span>Full name (without title)</span><input type="text" name="name" value="${esc(p.name)}" placeholder="e.g. Thomas Lam"></label>
+    </div>
     <label class="field"><span>Email</span><input type="email" name="email" value="${esc(p.email)}"></label>
     <label class="field"><span>TIN (if applicable)</span><input type="password" name="tin" value="${esc(p.tin)}" autocomplete="off" placeholder="SSN or EIN"></label>
     <label class="field"><span>Current company / employer</span><input type="text" name="otherAffiliations" value="${esc(p.otherAffiliations)}" placeholder="e.g. Summit Ventures"></label>
     <label class="field full"><span>Notes</span><textarea name="notes" style="min-height:60px">${esc(p.notes)}</textarea></label>
+    <p class="small muted full" style="margin:0">Minutes list them as “Dr. Thomas Lam” and refer to them as “Dr. Lam” / “Mr. Tracewski”.</p>
   </div>`;
 }
 export function readPersonForm(form) {
   const f = formData(form);
-  return { name: f.name, email: f.email, tin: f.tin, otherAffiliations: f.otherAffiliations, notes: f.notes };
+  return { honorific: f.honorific || '', name: f.name.replace(/^(dr|mr|ms|mrs)\.?\s+/i, ''), email: f.email, tin: f.tin, otherAffiliations: f.otherAffiliations, notes: f.notes };
 }
 
 export function editPerson(p) {
@@ -55,7 +60,7 @@ export function renderList(el) {
           const seats = seatsForPerson(p.id).filter(isCurrentSeat);
           const a = attendance(p.id);
           return `<tr>
-            <td><a href="#/people/${p.id}"><b>${esc(p.name)}</b></a></td>
+            <td><a href="#/people/${p.id}"><b>${esc(listName(p))}</b></a></td>
             <td>${seats.length ? seats.map(s => `<div class="small"><b>${esc(companyName(s.companyId))}</b>: ${esc(s.title)}
               ${s.votingPct != null ? `· ${s.votingPct}%` : ''} · ${s.paymentOptIn ? '<span class="pill green">Paid</span>' : '<span class="pill gray">Unpaid</span>'}</div>`).join('')
               : '<span class="pill gray">Former member</span>'}</td>
@@ -82,7 +87,7 @@ export function renderDetail(el, id) {
 
   el.innerHTML = `
     <div class="page-head">
-      <div><div class="small"><a href="#/people">Board members</a> /</div><h1>${esc(p.name)}</h1>
+      <div><div class="small"><a href="#/people">Board members</a> /</div><h1>${esc(listName(p))}</h1>
         <div class="sub">${esc(p.otherAffiliations || '')}</div></div>
       <div class="row"><button class="btn" id="edit">Edit</button><button class="btn danger" id="del">Delete</button></div>
     </div>
@@ -92,6 +97,7 @@ export function renderDetail(el, id) {
         <dl class="kv">
           <dt>Email</dt><dd>${p.email ? `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : '<span class="muted">n/a</span>'}</dd>
           <dt>TIN</dt><dd>${p.tin ? `<span class="masked" id="tin">${maskTin(p.tin)}</span> <a href="#" id="reveal" class="small">Show</a>` : '<span class="muted">Not applicable</span>'}</dd>
+          <dt>In minutes</dt><dd>${esc(listName(p))} · “${esc(shortName(p))}”</dd>
           <dt>Current company</dt><dd>${esc(p.otherAffiliations) || '<span class="muted">n/a</span>'}</dd>
           <dt>Attendance (all)</dt><dd><b>${a.label}</b>${a.pct != null ? ` (${a.pct}%)` : ''}</dd>
           ${p.notes ? `<dt>Notes</dt><dd>${esc(p.notes)}</dd>` : ''}

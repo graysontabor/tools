@@ -10,9 +10,11 @@
    ========================================================= */
 
 import { store, mutate, meeting, company, person, personName, meetingTitle, seatFor, seatsOn, directorsOf, quorumInfo, tally,
-  autoChecks, syncMinutesApprovals, progress, tick, STAGES, GUEST_ROLES, isCurrentSeat } from '../state.js';
-import { esc, uid, fmtDateShort, fmtTime, nowHHMM, todayISO, modal, confirmDialog, toast, formData, copyRich, copyText, $, $$, ZONES } from '../utils.js';
+  autoChecks, syncMinutesApprovals, progress, tick, STAGES, GUEST_ROLES, isCurrentSeat, listName, refName, MEETING_TYPES, userName, labelFields } from '../state.js';
+import { esc, uid, fmtDateShort, fmtTime, nowIn, todayISO, modal, confirmDialog, toast, formData, copyRich, copyText, $, $$, ZONES } from '../utils.js';
 import { inviteEmail, deckEmail, mailto, bothTimes, meetingDateLong, buildDeck, buildMinutes, deckFileName, minutesFileName } from '../generators.js';
+import { frameworkDeckFromTemplate } from '../office.js';
+import { uploadTemplate } from './companies.js';
 import * as storage from '../storage.js';
 
 const STAGE_KEYS = STAGES.map(s => s.key);
@@ -90,20 +92,7 @@ function prepView(m) {
       ${guestsBlock(m, false)}
     </div>
 
-    <div class="card" style="margin-top:16px">
-      <div class="card-head"><h3>Slide deck</h3>${m.deckLink ? '<span class="pill green">On SharePoint</span>' : ''}</div>
-      <p class="muted small">Creates a framework deck with the date and times filled in and a blank agenda for the President to complete.
-        It's saved into your data folder under <i>Meetings / ${esc(company(m.companyId)?.name)} / ${esc(m.date)}</i>.</p>
-      <div class="row">
-        <button class="btn primary" data-action="gen-deck">${m.deckFile ? 'Re-create framework deck' : 'Create framework deck (.pptx)'}</button>
-        ${m.deckFile ? `<span class="small muted">Saved: ${esc(m.deckFile)}</span>` : ''}
-      </div>
-      <div class="form-grid" style="margin-top:14px">
-        <label class="field full"><span>SharePoint link to the final deck</span>
-          <input type="url" data-scope="meeting" data-f="deckLink" value="${esc(m.deckLink)}" placeholder="https://yourcompany.sharepoint.com/..."></label>
-      </div>
-      ${m.deckLink ? `<a href="${esc(m.deckLink)}" target="_blank" rel="noopener" class="small">Open deck ↗</a>` : ''}
-    </div>
+    ${deckCard(m)}
 
     <div class="row" style="margin-top:20px;justify-content:flex-end">
       <span class="small muted">You can pre-fill agenda items on the Meeting tab before the meeting.</span>
@@ -142,6 +131,8 @@ function meetingView(m) {
         <p class="small muted" style="margin-top:8px">Based on a simple majority of invited directors. Check your bylaws.</p>
       </div>
     </div>
+
+    ${rolesCard(m, dirsPresent)}
 
     <div class="card" style="margin-top:16px">
       <div class="card-head"><h3>Attendance</h3>
@@ -211,7 +202,7 @@ function agendaBlock(m, a, i, dirsPresent) {
 function motionBlock(m, mo, dirsPresent) {
   const t = tally(m, mo);
   const dirOptions = sel => `<option value="">n/a</option>` + dirsPresent.map(d =>
-    `<option value="${d.person.id}" ${sel === d.person.id ? 'selected' : ''}>${esc(d.person.name)}</option>`).join('');
+    `<option value="${d.person.id}" ${sel === d.person.id ? 'selected' : ''}>${esc(listName(d.person))}</option>`).join('');
   const resultPill = { passed: 'green', failed: 'red', tabled: 'gray', withdrawn: 'gray' }[mo.result];
   return `
     <div class="block" style="margin-top:12px;background:var(--plum-50)">
@@ -220,7 +211,7 @@ function motionBlock(m, mo, dirsPresent) {
         <label class="small"><input type="checkbox" data-scope="motion" data-id="${mo.id}" data-f="isResolution" ${mo.isResolution ? 'checked' : ''}> Resolution</label>
         <button class="btn sm ghost danger" data-action="del-motion" data-id="${mo.id}">✕</button>
       </div>
-      <textarea data-scope="motion" data-id="${mo.id}" data-f="text" placeholder="Motion or resolution text, e.g. RESOLVED, that…" style="min-height:50px">${esc(mo.text)}</textarea>
+      <textarea data-scope="motion" data-id="${mo.id}" data-f="text" placeholder="What was moved, e.g. approve the December 2025 board notes as written, moving them into the record" style="min-height:50px">${esc(mo.text)}</textarea>
       <div class="row" style="margin-top:10px">
         <label class="field" style="flex:1"><span>Moved by (first)</span><select data-scope="motion" data-id="${mo.id}" data-f="movedBy">${dirOptions(mo.movedBy)}</select></label>
         <label class="field" style="flex:1"><span>Seconded by</span><select data-scope="motion" data-id="${mo.id}" data-f="secondedBy">${dirOptions(mo.secondedBy)}</select></label>
@@ -267,6 +258,9 @@ function followupView(m) {
           <span class="spacer"></span>
           ${m.deckSentOn ? '' : '<button class="btn primary" data-action="deck-sent">Mark as sent</button>'}
         </div>
+        <hr class="sep">
+        <div class="row between"><span class="small muted">Once the deck is final, save it as ${esc(company(m.companyId)?.name)}'s template so next quarter's framework deck starts from it.</span>
+          <button class="btn sm" data-action="final-deck-template">Save final deck as template…</button></div>
       </div>
     </div>
 
@@ -274,8 +268,9 @@ function followupView(m) {
       <div class="card-head"><h3>Meeting minutes</h3>
         ${m.minutes.approvedOn ? `<span class="pill green">Approved ${fmtDateShort(m.minutes.approvedOn)}</span>`
           : m.minutes.draftedOn ? `<span class="pill amber">Drafted ${fmtDateShort(m.minutes.draftedOn)}</span>` : '<span class="pill gray">Not drafted</span>'}</div>
-      <p class="small muted">Builds a formal Word draft from attendance, quorum, agenda items, comments, motions and votes.
-        Saved under <i>Meetings / ${esc(company(m.companyId)?.name)} / ${esc(m.date)}</i>. Open it in Word to finalize.</p>
+      <p class="small muted">Builds the minutes in your format from the roles, attendance, agenda items, comments, motions and votes,
+        using ${company(m.companyId)?.templates?.minutes ? `${esc(company(m.companyId).name)}'s minutes template (logo and header included)` : 'a plain template. <a href="#/companies/' + m.companyId + '">Upload a past minutes file</a> on the company page to get your logo and header'}.
+        Anything in <span style="background:#ff0">[brackets]</span> is highlighted yellow for you to fill in. Saved under <i>Meetings / ${esc(company(m.companyId)?.name)} / ${esc(m.date)}</i>.</p>
       <div class="row">
         <button class="btn primary" data-action="gen-minutes">${m.minutes.draftedOn ? 'Re-create minutes draft' : 'Create minutes draft (.docx)'}</button>
         ${m.minutes.file ? `<span class="small muted">Saved: ${esc(m.minutes.file)}</span>` : ''}
@@ -336,7 +331,7 @@ function inviteeTable(m, mode) {
     ${m.invitees.map(inv => {
       const p = person(inv.personId), s = seatFor(inv.personId, m.companyId, m.date);
       return `<tr>
-        <td><a href="#/people/${inv.personId}">${esc(p?.name)}</a></td>
+        <td><a href="#/people/${inv.personId}">${esc(listName(p))}</a></td>
         <td>${esc(s?.title || '')}</td>
         <td>${s?.votingPct != null ? s.votingPct + '%' : ''}</td>
         ${mode === 'rsvp' ? `
@@ -425,7 +420,7 @@ function bindEvents(el, m) {
         window.scrollTo(0, 0);
         break;
       case 'end-meeting':
-        save(mm => { if (!mm.adjournTime) mm.adjournTime = nowHHMM(); mm.stage = 'followup'; });
+        save(mm => { if (!mm.adjournTime) mm.adjournTime = nowIn(mm.timeZone); mm.stage = 'followup'; });
         sessionStorage.setItem('bm-view-' + id, 'followup');
         history.replaceState(null, '', `#/meetings/${id}`);
         render(el, id); window.scrollTo(0, 0);
@@ -452,9 +447,15 @@ function bindEvents(el, m) {
       case 'add-guest': save(mm => mm.guests.push({ id: uid('g_'), name: '', role: 'Observer', affiliation: '', attended: true })); break;
       case 'remove-guest': save(mm => { mm.guests = mm.guests.filter(g => g.id !== ds.id); }); break;
       case 'gen-deck': await generateDeck(cur(), save); break;
+      case 'deck-template': {
+        const ref = await uploadTemplate(company(cur().companyId), 'deck');
+        if (ref) render(el, id);
+        break;
+      }
+      case 'final-deck-template': await uploadTemplate(company(cur().companyId), 'deck'); break;
 
       /* Meeting */
-      case 'now': save(mm => { mm[ds.f] = nowHHMM(); }); break;
+      case 'now': save(mm => { mm[ds.f] = nowIn(mm.timeZone); }); break;
       case 'attend': save(mm => { const inv = mm.invitees.find(i => i.personId === ds.pid); inv.attended = inv.attended === (ds.val === 'true') ? null : ds.val === 'true'; }); break;
       case 'accepted-present': save(mm => mm.invitees.forEach(i => { if (i.rsvp === 'accepted') i.attended = true; else if (i.attended == null) i.attended = false; })); break;
       case 'add-agenda': save(mm => mm.agenda.push({ id: uid('a_'), slide: String(mm.agenda.length + 1), title: '', presenter: '', discussion: '', comments: [] })); break;
@@ -499,11 +500,16 @@ function editDetails(m) {
     title: 'Edit meeting details',
     body: `<div class="form-grid">
       <label class="field"><span>Date</span><input type="date" name="date" value="${esc(m.date)}"></label>
-      <label class="field"><span>Type</span><select name="type"><option value="regular" ${m.type !== 'special' ? 'selected' : ''}>Regular</option><option value="special" ${m.type === 'special' ? 'selected' : ''}>Special</option></select></label>
+      <label class="field"><span>Type of meeting</span><select name="type">${MEETING_TYPES.map(t => `<option ${m.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="field"><span>Start time</span><input type="time" name="time" value="${esc(m.time)}"></label>
+      <label class="field"><span>End time</span><input type="time" name="endTime" value="${esc(m.endTime)}"></label>
+      ${labelFields(m)}
       <label class="field"><span>Time zone</span><select name="timeZone">${Object.entries(ZONES).map(([k, v]) => `<option value="${k}" ${k === m.timeZone ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
       <label class="field full"><span>Location / meeting link</span><input type="text" name="location" value="${esc(m.location)}"></label>
     </div>`,
+    onOpen(form) {
+      form.labelFormat.onchange = () => { $('[data-quarter-field]', form).style.display = form.labelFormat.value === 'quarter' ? '' : 'none'; };
+    },
     onSave(form) {
       const f = formData(form);
       mutate(() => { const mm = meeting(m.id); Object.assign(mm, f); autoChecks(mm); });
@@ -532,21 +538,83 @@ function addInvitee(m, save) {
 }
 
 async function generateDeck(m, save) {
+  const co = company(m.companyId);
   try {
     toast('Creating deck…');
-    const blob = await buildDeck(m);
-    const path = await storage.saveDocument(['Meetings', company(m.companyId).name, m.date], deckFileName(m), blob);
-    save(mm => { mm.deckFile = path || deckFileName(m) + ' (downloaded)'; tick(mm, 'prep', 'deck'); });
+    const tpl = await storage.readTemplate(co.templates?.deck);
+    let blob, how;
+    if (tpl) {
+      ({ blob } = await frameworkDeckFromTemplate(tpl, { date: m.date, highlight: m.deckHighlight !== false }));
+      how = 'from template';
+    } else {
+      if (co.templates?.deck) toast('The saved deck template could not be found in the folder. Using the built-in deck.', 'error');
+      blob = await buildDeck(m);
+      how = 'built-in';
+    }
+    const path = await storage.saveDocument(['Meetings', co.name, m.date], deckFileName(m), blob);
+    save(mm => { mm.deckFile = path || deckFileName(m) + ' (downloaded)'; mm.deckMadeFrom = how; tick(mm, 'prep', 'deck'); });
     toast(path ? `Saved to ${path}` : 'Deck downloaded');
   } catch (e) { console.error(e); toast('Could not create deck: ' + e.message, 'error'); }
 }
 
 async function generateMinutes(m, save) {
+  const co = company(m.companyId);
   try {
     toast('Creating minutes…');
-    const blob = await buildMinutes(m);
-    const path = await storage.saveDocument(['Meetings', company(m.companyId).name, m.date], minutesFileName(m), blob);
+    let tpl = await storage.readTemplate(co.templates?.minutes);
+    if (!tpl) tpl = await (await fetch('lib/minutes-base.docx')).arrayBuffer();
+    const blob = await buildMinutes(m, tpl);
+    const path = await storage.saveDocument(['Meetings', co.name, m.date], minutesFileName(m), blob);
     save(mm => { mm.minutes.draftedOn = todayISO(); mm.minutes.file = path || minutesFileName(m) + ' (downloaded)'; tick(mm, 'followup', 'minutes'); });
     toast(path ? `Saved to ${path}` : 'Minutes downloaded');
   } catch (e) { console.error(e); toast('Could not create minutes: ' + e.message, 'error'); }
+}
+
+/* =================== Cards added for templates and roles =================== */
+
+function deckCard(m) {
+  const co = company(m.companyId);
+  const t = co?.templates?.deck;
+  return `<div class="card" style="margin-top:16px">
+    <div class="card-head"><h3>Slide deck</h3>${m.deckLink ? '<span class="pill green">On SharePoint</span>' : ''}</div>
+    ${t ? `<p class="small muted">Copies <b>${esc(t.original || t.name)}</b> (${esc(co.name)}'s deck template), changes the title-slide date to
+        <b>${esc(meetingDateLong(m))}</b>, and saves it as <i>${esc(deckFileName(m))}</i> under <i>Meetings / ${esc(co.name)} / ${esc(m.date)}</i>.</p>
+      <label class="small"><input type="checkbox" data-scope="meeting" data-f="deckHighlight" ${m.deckHighlight !== false ? 'checked' : ''}>
+        Highlight all slide text yellow so the President knows what to update</label>`
+    : `<p class="small muted">No deck template for ${esc(co?.name)} yet. Choose last quarter's final deck and the framework deck will be a copy of it
+        with the new date and highlighted text. Without a template, a plain deck is created.</p>`}
+    <div class="row" style="margin-top:12px">
+      <button class="btn primary" data-action="gen-deck">${m.deckFile ? 'Re-create framework deck' : 'Create framework deck'}</button>
+      <button class="btn" data-action="deck-template">${t ? 'Use a different deck…' : 'Choose last deck as template…'}</button>
+      ${m.deckFile ? `<span class="small muted">Saved: ${esc(m.deckFile)}</span>` : ''}
+    </div>
+    <div class="form-grid" style="margin-top:14px">
+      <label class="field full"><span>SharePoint link to the final deck</span>
+        <input type="url" data-scope="meeting" data-f="deckLink" value="${esc(m.deckLink)}" placeholder="https://yourcompany.sharepoint.com/..."></label>
+    </div>
+    ${m.deckLink ? `<a href="${esc(m.deckLink)}" target="_blank" rel="noopener" class="small">Open deck ↗</a>` : ''}
+  </div>`;
+}
+
+/** Who called / ran the meeting, who took notes, and adjournment (all used in the minutes). */
+function rolesCard(m, dirsPresent) {
+  const anyone = sel => `<option value="">Choose…</option>`
+    + m.invitees.map(i => `<option value="${i.personId}" ${sel === i.personId ? 'selected' : ''}>${esc(listName(person(i.personId)))}</option>`).join('')
+    + m.guests.filter(g => g.name).map(g => `<option value="guest:${g.id}" ${sel === 'guest:' + g.id ? 'selected' : ''}>${esc(g.name)} (${esc(g.role)})</option>`).join('');
+  const directors = sel => `<option value="">Choose…</option>` + dirsPresent.map(d =>
+    `<option value="${d.person.id}" ${sel === d.person.id ? 'selected' : ''}>${esc(listName(d.person))}</option>`).join('');
+  const sel = (f, opts) => `<select data-scope="meeting" data-f="${f}">${opts(m[f])}</select>`;
+  return `<div class="card" style="margin-top:16px">
+    <div class="card-head"><h3>Roles and adjournment</h3><span class="small muted">Used in the minutes</span></div>
+    <div class="grid cols-4">
+      <label class="field"><span>Meeting called by</span>${sel('calledBy', anyone)}</label>
+      <label class="field"><span>Facilitated by</span>${sel('facilitatedBy', anyone)}</label>
+      <label class="field"><span>Acting Secretary</span>${sel('actingSecretary', anyone)}</label>
+      <label class="field"><span>Note taker</span><input type="text" data-scope="meeting" data-f="noteTaker" value="${esc(m.noteTaker ?? userName())}"></label>
+      <label class="field"><span>Motion to adjourn by</span>${sel('adjournMovedBy', directors)}</label>
+      <label class="field"><span>Seconded by</span>${sel('adjournSecondedBy', directors)}</label>
+      <label class="field" style="grid-column:span 2"><span>Next meeting (sentence in minutes)</span>
+        <input type="text" data-scope="meeting" data-f="nextMeetingNote" value="${esc(m.nextMeetingNote ?? 'The next meeting will be scheduled after the meeting.')}"></label>
+    </div>
+  </div>`;
 }

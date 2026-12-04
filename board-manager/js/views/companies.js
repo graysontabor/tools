@@ -1,7 +1,8 @@
 /* Companies: list, current board roster, board history, meetings. */
 import { store, mutate, company, currentSeats, pastSeats, person, personName, attendance, sortedMeetings, meetingTitle,
   upcomingMeetings, deleteCompany, SEAT_TITLES, STAGES } from '../state.js';
-import { esc, uid, modal, confirmDialog, toast, formData, fmtDateShort, todayISO, $, $$ } from '../utils.js';
+import { esc, uid, modal, confirmDialog, toast, formData, fmtDateShort, todayISO, $, $$, ZONES } from '../utils.js';
+import * as storage from '../storage.js';
 import { personForm, readPersonForm } from './people.js';
 
 /* ---------- List ---------- */
@@ -31,12 +32,15 @@ export function editCompany(c) {
     title: c ? 'Edit company' : 'Add company',
     body: `<div class="form-grid">
       <label class="field"><span>Display name</span><input type="text" name="name" value="${esc(c?.name)}" required></label>
-      <label class="field"><span>Legal name (used in minutes)</span><input type="text" name="legalName" value="${esc(c?.legalName)}"></label>
+      <label class="field"><span>Legal name (used in minutes)</span><input type="text" name="legalName" value="${esc(c?.legalName)}" placeholder="e.g. APA ACO Inc."></label>
+      <label class="field"><span>Short name in minutes, as in (the “ACO”)</span><input type="text" name="definedTerm" value="${esc(c?.definedTerm ?? 'Company')}"></label>
+      <label class="field"><span>Time zone used in minutes</span>
+        <select name="minutesTimeZone">${Object.entries(ZONES).map(([k, v]) => `<option value="${k}" ${(c?.minutesTimeZone || 'America/Los_Angeles') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
       <label class="field full"><span>Notes</span><textarea name="notes">${esc(c?.notes)}</textarea></label></div>`,
     onSave(form) {
       const f = formData(form);
       if (!f.name) { toast('Name is required', 'error'); return false; }
-      mutate(d => { if (c) Object.assign(company(c.id), f); else d.companies.push({ id: uid('co_'), ...f }); });
+      mutate(d => { if (c) Object.assign(company(c.id), f); else d.companies.push({ id: uid('co_'), templates: {}, ...f }); });
     },
   });
 }
@@ -69,6 +73,8 @@ export function renderDetail(el, id) {
           ${deckMeeting.deckFile ? `<div class="small muted">${esc(deckMeeting.deckFile)}</div>` : ''}
           <div class="small muted">From the ${fmtDateShort(deckMeeting.date)} meeting</div>` : '<span class="muted">No deck yet</span>'}</div></div>
     </div>
+
+    ${templatesCard(c)}
 
     <div class="tabs">
       <button class="tab ${tab === 'board' ? 'active' : ''}" data-tab="board">Current board</button>
@@ -132,6 +138,7 @@ export function renderDetail(el, id) {
       deleteCompany(id); location.hash = '#/companies';
     }
   };
+  $$('[data-template]', el).forEach(b => b.onclick = () => uploadTemplate(c, b.dataset.template));
   const add = $('#add-seat', el);
   if (add) add.onclick = () => editSeat({ companyId: id });
   $$('[data-edit-seat]', el).forEach(b => b.onclick = () => editSeat(store.data.seats.find(s => s.id === b.dataset.editSeat)));
@@ -215,4 +222,41 @@ function endSeat(seat) {
       mutate(d => Object.assign(d.seats.find(s => s.id === seat.id), f));
     },
   });
+}
+
+/* ---------- Templates (deck + minutes) ---------- */
+
+function templatesCard(c) {
+  const t = c.templates || {};
+  const status = x => x ? `<span class="pill green">Saved</span> <span class="small muted">${esc(x.original || x.name)} · ${fmtDateShort(x.savedOn)}</span>`
+    : '<span class="pill gray">Not set</span>';
+  return `<div class="card" style="margin-bottom:16px">
+    <div class="card-head"><h3>Templates</h3><span class="small muted">Saved in your data folder under Templates / ${esc(c.name)}</span></div>
+    <div class="grid cols-2">
+      <div>
+        <div class="row between"><b>Slide deck</b><button class="btn sm" data-template="deck">${t.deck ? 'Replace' : 'Upload'} deck (.pptx)…</button></div>
+        <div style="margin:6px 0">${status(t.deck)}</div>
+        <p class="small muted">Use the most recent final deck. Each new framework deck is a copy of it with the date updated and the text highlighted yellow for the President to update.</p>
+      </div>
+      <div>
+        <div class="row between"><b>Meeting minutes</b><button class="btn sm" data-template="minutes">${t.minutes ? 'Replace' : 'Upload'} minutes (.docx)…</button></div>
+        <div style="margin:6px 0">${status(t.minutes)}</div>
+        <p class="small muted">Use any past minutes for this company. Its logo, header, footer and fonts are kept; the content is replaced with the new meeting.</p>
+      </div>
+    </div>
+  </div>`;
+}
+
+/** Lets the user choose a .pptx/.docx and saves it as this company's template. */
+export async function uploadTemplate(c, kind, file) {
+  const accept = kind === 'deck' ? '.pptx' : '.docx';
+  file = file || await storage.pickFile(accept);
+  if (!file) return null;
+  if (!file.name.toLowerCase().endsWith(accept)) { toast(`Please choose a ${accept} file`, 'error'); return null; }
+  try {
+    const ref = await storage.saveTemplate(c.name, kind === 'deck' ? 'Deck template.pptx' : 'Minutes template.docx', file);
+    mutate(() => { const co = company(c.id); co.templates ||= {}; co.templates[kind] = { ...ref, original: file.name, savedOn: todayISO() }; });
+    toast(`${kind === 'deck' ? 'Deck' : 'Minutes'} template saved for ${c.name}`);
+    return ref;
+  } catch (e) { console.error(e); toast('Could not save template: ' + e.message, 'error'); return null; }
 }

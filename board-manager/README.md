@@ -13,6 +13,7 @@ It's plain HTML, CSS and JavaScript. There's no build step, no server and no dat
 | The app's code (this repo) | GitHub Pages |
 | **All board data** (members, TINs, meetings) | One file, `board-data.json`, in a folder **you** choose |
 | Generated decks and minutes | `Meetings/<Company>/<date>/` inside that same folder |
+| Each company's deck and minutes templates | `Templates/<Company>/` inside that same folder |
 | Daily backups | `backups/` inside that same folder |
 
 The data **never goes to GitHub**. The browser reads and writes the folder directly.
@@ -56,10 +57,15 @@ Each time you reopen the app, click **Reconnect**. For security, the browser ask
 
 ## 3. Using it
 
-**Companies:** add your companies, using the legal name as it should appear in minutes. On a company's page, **+ Add board member** sets the person's title on that board, voting %, payment opt-in and start date.
+**Companies:** add your companies with the legal name (e.g. *APA ACO Inc.*), the short name used in minutes (*ACO*), and the time zone minutes are written in (Pacific by default).
+**Templates (on each company's page), set up once per company:**
+- *Slide deck:* upload last quarter's final deck. **Create framework deck** copies it, changes the title-slide date and highlights all slide text yellow so the President knows what to update (tables are left alone). After each meeting, **Save final deck as template** on the Follow-up tab so next quarter starts from the latest version.
+- *Meeting minutes:* upload any past minutes for that company. Its logo, header (including the date beside the logo), footer and fonts are kept, and the body is rebuilt in your format.
+
+ On a company's page, **+ Add board member** sets the person's title on that board, voting %, payment opt-in and start date.
 **End seat** moves someone to **Board history**. Their record and past attendance are kept.
 
-**Board members:** one profile per person, even if they sit on several boards. Each profile holds their name, email, TIN (masked, with a *Show* link) and current company. Title, voting % and payment opt-in are stored per board seat, because they can differ between boards.
+**Board members:** set each person's title (Dr., Mr., Ms.) separately from their name. Minutes then list them as "Dr. Thomas Lam" and refer to them as "Dr. Lam" or "Mr. Tracewski". One profile per person, even if they sit on several boards. Each profile holds their name, email, TIN (masked, with a *Show* link) and current company. Title, voting % and payment opt-in are stored per board seat, because they can differ between boards.
 **Attendance** is the number of meetings marked *Present* ÷ the number of meetings the person was added to. Only meetings that have been held count.
 
 **Meetings:** **+ New meeting**, then pick the company, date and time. The invite list fills in automatically with members whose seat is active on that date. Each meeting has three stages.
@@ -67,8 +73,15 @@ Each time you reopen the app, click **Reconnect**. For security, the browser ask
 | Stage | What you do in the app |
 |---|---|
 | **Prep** | Checklist · invitation email with the time in **Eastern and Pacific** (Copy, or Open in Outlook) · track RSVPs · add observers and guests · **create the framework .pptx deck** (date filled in, blank agenda for the President) · paste the SharePoint link |
-| **Meeting** | **Now** buttons for called-to-order, quorum and adjourned times · Present/Absent with a live quorum check (headcount and voting %) · agenda items by slide, with comments and responses · motions with who moved, who seconded, each director's vote, a **unanimous** flag and the result |
-| **Follow-up** | Email the deck to attendees · **create the formal minutes as a .docx** · action items · minutes approval |
+| **Meeting** | Roles (called by, facilitated by, Acting Secretary, note taker, who moved and seconded adjournment; carried over from the last meeting) · **Now** buttons for called-to-order, quorum and adjourned times · Present/Absent with a live quorum check (headcount and voting %) · agenda items by slide, with comments and responses · motions with who moved, who seconded, each director's vote, a **unanimous** flag and the result |
+| **Follow-up** | Email the deck to attendees · **create the minutes in your house format** · action items · minutes approval |
+
+**What the minutes contain:** the header table (meeting, date/time in PT, place, roles, type, note taker, ✓/✗ attendance with voting %, guests), then *Call to Order*, one numbered item per agenda item (with **Motion / Second / Outcome** under it), *Next Meeting*, *Adjourn Meeting* and the signature.
+For agenda items, write your discussion notes the way you want them to read ("Mr. Tracewski presented the Board with…"). Comments are added after them, followed by "There were no (other) questions or concerns raised."
+For motions, type what was moved ("approve the December 2025 board notes as written"). The minutes turn that into "Dr. Young moved to approve…".
+Anything the app couldn't fill in appears in **[brackets] highlighted yellow**.
+
+**File names** follow your convention: `Q3_APA_ACO_Board_Meeting_12092026.pptx` or `December_2026_APA_ACO_Board_Meeting_12092026.pptx` (choose *Quarter*, *Month and year* or *No label* on each meeting; the choice carries over to that company's next meeting) and `APA_ACO_BOD_Meeting_Minutes_12-09-2026.docx`.
 
 **Approving minutes:** when you create a company's next meeting, an *Approval of minutes* agenda item is added automatically. When that motion passes, the earlier meeting's minutes are marked approved. You can also mark them approved by hand.
 
@@ -84,7 +97,8 @@ css/styles.css          All styling. Colors are at the top (--plum-…)
 js/app.js               Startup, folder connection, page routing, save status/conflict banner
 js/storage.js           Reading/writing board-data.json, backups, saving decks/minutes
 js/state.js             Data model + all calculations (attendance, quorum, vote tally, checklists)
-js/generators.js        Email wording, the .pptx deck layout, the .docx minutes wording
+js/generators.js        Email wording, minutes wording/layout, file names, built-in fallback deck
+js/office.js            Opens your Word/PowerPoint templates: fills minutes, makes framework decks
 js/utils.js             Small helpers (dates, time zones, dialogs)
 js/sample-data.js       Fictional demo data ("Explore with sample data")
 js/views/dashboard.js   Dashboard page
@@ -93,13 +107,13 @@ js/views/meeting-detail.js  A single meeting (Prep / Meeting / Follow-up)
 js/views/companies.js   Companies, current board, board history, seat dialogs
 js/views/people.js      Board member directory and profiles
 js/views/settings.js    Settings, checklist templates, backup/restore
-lib/                    Third-party libraries: PptxGenJS (decks), docx (Word files)
+lib/                    JSZip (edits .docx/.pptx), PptxGenJS (fallback deck), minutes-base.docx (plain minutes template)
 ```
 
 Common changes:
 - **Email wording:** `inviteEmail()` / `deckEmail()` in `js/generators.js`
-- **Minutes format:** `buildMinutes()` in `js/generators.js`
-- **Deck layout:** `buildDeck()` in `js/generators.js`
+- **Minutes wording or layout:** `buildMinutes()` in `js/generators.js`
+- **Framework deck behavior (date, highlighting):** `frameworkDeckFromTemplate()` in `js/office.js`
 - **Colors:** the variables at the top of `css/styles.css`
 - **New field on a board member:** `personForm()` / `readPersonForm()` in `js/views/people.js`
 

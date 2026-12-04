@@ -72,9 +72,13 @@ export function normalize(d) {
   d.meta = { ...base.meta, ...(d.meta || {}) };
   d.settings = { ...base.settings, ...(d.settings || {}) };
   for (const k of ['companies', 'people', 'seats', 'meetings']) d[k] = d[k] || [];
+  for (const c of d.companies) c.templates ||= {};
   for (const m of d.meetings) {
     m.invitees ||= []; m.guests ||= []; m.agenda ||= []; m.motions ||= []; m.actions ||= [];
     m.prep ||= []; m.followup ||= []; m.minutes ||= {};
+    if (m.type === 'regular' || !m.type) m.type = 'Quarterly';
+    if (m.type === 'special') m.type = 'Special';
+    m.labelFormat ||= 'quarter';
   }
   return d;
 }
@@ -203,8 +207,62 @@ export function attendance(personId, companyId = null) {
 
 /* ---------- Meetings ---------- */
 
+export const isSpecial = m => /special/i.test(m.type || '');
+export const MEETING_TYPES = ['Quarterly', 'Annual', 'Special'];
+
+/** Options for the label at the start of the deck file name. */
+export const LABEL_FORMATS = [
+  { key: 'quarter', label: 'Quarter (e.g. Q3)' },
+  { key: 'month', label: 'Month and year (e.g. December 2026)' },
+  { key: 'none', label: 'No label' },
+];
+
+/** The file-name label fields, shared by the New meeting and Edit details dialogs. */
+export function labelFields(m = {}) {
+  const fmt = m.labelFormat || 'quarter';
+  return `<label class="field"><span>Deck file name starts with</span>
+      <select name="labelFormat">${LABEL_FORMATS.map(o => `<option value="${o.key}" ${o.key === fmt ? 'selected' : ''}>${o.label}</option>`).join('')}</select></label>
+    <label class="field" data-quarter-field style="${fmt === 'quarter' ? '' : 'display:none'}"><span>Quarter</span>
+      <input type="text" name="quarter" value="${(m.quarter || '').replace(/"/g, '&quot;')}" placeholder="e.g. Q3"></label>`;
+}
+
 export function meetingTitle(m) {
-  return `${companyName(m.companyId)} ${m.type === 'special' ? 'Special' : 'Board'} Meeting`;
+  return `${companyName(m.companyId)} ${isSpecial(m) ? 'Special' : 'Board'} Meeting`;
+}
+
+/* ---------- Names, as written in minutes ---------- */
+
+export const HONORIFICS = ['', 'Dr.', 'Mr.', 'Ms.', 'Mrs.'];
+
+/** Name for attendee lists: "Dr. Thomas Lam", "Tyler Tracewski" (only "Dr." is shown in lists). */
+export function listName(p) {
+  if (!p) return '';
+  return (p.honorific === 'Dr.' && !/^dr\.?\s/i.test(p.name) ? 'Dr. ' : '') + p.name;
+}
+/** Name in sentences: "Dr. Lam", "Mr. Tracewski" (full name if no honorific is set). */
+export function shortName(p) {
+  if (!p) return '';
+  const last = p.name.trim().split(/\s+/).pop();
+  return p.honorific ? `${p.honorific} ${last}` : p.name;
+}
+/** Same rules for guests, whose honorific (if any) is typed into the name, e.g. "Dr. Jeremy Jackson". */
+function guestShort(name) {
+  const m = (name || '').match(/^(Dr|Mr|Ms|Mrs)\.\s+(.*)$/);
+  return m ? `${m[1]}. ${m[2].trim().split(/\s+/).pop()}` : (name || '');
+}
+
+/**
+ * Resolves a reference to someone at a meeting: a person id, or "guest:<id>".
+ * form: 'short' (Dr. Lam) | 'list' (Dr. Thomas Lam)
+ */
+export function refName(m, ref, form = 'short') {
+  if (!ref) return '';
+  if (ref.startsWith('guest:')) {
+    const g = m.guests.find(x => x.id === ref.slice(6));
+    return g ? (form === 'short' ? guestShort(g.name) : g.name) : '';
+  }
+  const p = person(ref);
+  return form === 'short' ? shortName(p) : listName(p);
 }
 export function sortedMeetings() {
   return [...store.data.meetings].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
@@ -264,11 +322,18 @@ export function tally(m, motion) {
  * Creates a new meeting with checklists from Settings and invitees,
  * and adds "Approve minutes" agenda items for earlier meetings still awaiting approval.
  */
-export function createMeeting({ companyId, date, time, timeZone, type, location, personIds }) {
+export function createMeeting({ companyId, date, time, endTime, timeZone, type, location, quarter, labelFormat, personIds }) {
   const s = store.data.settings;
+  // Carry roles over from this company's previous meeting (same people usually run every meeting)
+  const prior = store.data.meetings.filter(x => x.companyId === companyId).sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0];
+  const keep = ref => (ref && !ref.startsWith('guest:') && personIds.includes(ref)) ? ref : '';
   const m = {
-    id: uid('m_'), companyId, date, time, timeZone: timeZone || s.defaultTimeZone, type: type || 'regular',
-    location: location || '', stage: 'prep', createdOn: todayISO(),
+    id: uid('m_'), companyId, date, time, endTime: endTime || addMinutes(time, 45), timeZone: timeZone || s.defaultTimeZone,
+    type: type || 'Quarterly', quarter: quarter || '', labelFormat: labelFormat || prior?.labelFormat || 'quarter',
+    location: location || prior?.location || '', stage: 'prep', createdOn: todayISO(),
+    calledBy: keep(prior?.calledBy), facilitatedBy: keep(prior?.facilitatedBy), actingSecretary: keep(prior?.actingSecretary),
+    noteTaker: prior?.noteTaker || userName(), adjournMovedBy: '', adjournSecondedBy: '',
+    nextMeetingNote: 'The next meeting will be scheduled after the meeting.',
     prep: s.prepChecklist.map(i => ({ id: uid('c_'), key: i.key || null, label: i.label, done: i.key === 'date' && !!date })),
     followup: s.followupChecklist.map(i => ({ id: uid('c_'), key: i.key || null, label: i.label, done: false })),
     invitees: personIds.map(pid => ({ personId: pid, rsvp: 'pending', attended: null })),
@@ -278,12 +343,19 @@ export function createMeeting({ companyId, date, time, timeZone, type, location,
   };
   for (const prev of minutesPending(companyId)) {
     m.agenda.push({
-      id: uid('a_'), slide: '', title: `Approval of minutes: meeting of ${fmtDateShort(prev.date)}`, presenter: 'Secretary',
+      id: uid('a_'), slide: '', title: `Meeting Minutes Approval (${fmtDateShort(prev.date)} meeting)`, presenter: '',
       discussion: '', comments: [], approvesMinutesOf: prev.id,
     });
   }
   mutate(d => d.meetings.push(m));
   return m;
+}
+
+export function addMinutes(hhmm, mins) {
+  if (!hhmm) return '';
+  const [h, m] = hhmm.split(':').map(Number);
+  const t = (h * 60 + m + mins) % 1440;
+  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
 }
 
 /** Ticks a checklist item by its key (used by automatic steps). */

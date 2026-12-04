@@ -5,7 +5,8 @@
    To change wording, edit the text in this file.
    ========================================================= */
 
-import { company, person, personName, seatFor, directorsOf, quorumInfo, tally, meetingTitle, userName } from './state.js';
+import { store, company, person, meeting, seatFor, directorsOf, quorumInfo, userName, refName, isSpecial } from './state.js';
+import { fillWordTemplate, inspectWordTemplate, longDate, monthYear, encodeXml } from './office.js';
 import { zonedToDate, timeIn, dateIn, fmtDate, fmtTime, ZONES, esc } from './utils.js';
 
 const ET = 'America/New_York', PT = 'America/Los_Angeles';
@@ -31,7 +32,7 @@ const signer = () => userName() || '[Your name]';
 
 export function inviteEmail(m) {
   const co = company(m.companyId);
-  const kind = m.type === 'special' ? 'Special Meeting' : 'Meeting';
+  const kind = isSpecial(m) ? 'Special Meeting' : 'Meeting';
   const subject = `${co.name} Board of Directors ${kind}: ${meetingDateLong(m)}`;
   const text =
 `Dear Members of the Board,
@@ -81,6 +82,7 @@ export function mailto(email) {
 
 /* ---------- Framework slide deck (.pptx) ---------- */
 
+/** Built-in deck, used only when the company has no deck template yet. */
 export async function buildDeck(m) {
   const co = company(m.companyId);
   const pptx = new window.PptxGenJS();
@@ -103,7 +105,7 @@ export async function buildDeck(m) {
   s1.background = { color: PLUM_DARK };
   s1.addShape(pptx.ShapeType.rect, { x: 0.6, y: 2.2, w: 0.12, h: 2.6, fill: { color: 'C58BB8' } });
   s1.addText(co.name, { x: 1.0, y: 2.1, w: 11, h: 0.8, fontSize: 22, color: 'E8CFE0', bold: true });
-  s1.addText(`Board of Directors ${m.type === 'special' ? 'Special ' : ''}Meeting`, { x: 1.0, y: 2.8, w: 11, h: 1.0, fontSize: 40, color: 'FFFFFF', bold: true });
+  s1.addText(`Board of Directors ${isSpecial(m) ? 'Special ' : ''}Meeting`, { x: 1.0, y: 2.8, w: 11, h: 1.0, fontSize: 40, color: 'FFFFFF', bold: true });
   s1.addText([
     { text: meetingDateLong(m), options: { breakLine: true } },
     { text: bothTimes(m), options: { breakLine: true } },
@@ -146,131 +148,239 @@ export async function buildDeck(m) {
   return pptx.write({ outputType: 'blob' });
 }
 
+/* ---------- File names (match your existing naming) ---------- */
+
+const underscored = s => String(s).trim().replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');
+const mmddyyyy = (iso, sep = '') => { const [y, mo, d] = iso.split('-'); return [mo, d, y].join(sep); };
+
+/**
+ * The label at the start of the deck file name, chosen per meeting (m.labelFormat):
+ *   'quarter' → the quarter typed on the meeting, e.g. "Q3"
+ *   'month'   → month and year of the meeting date, e.g. "December_2026"
+ *   'none'    → no label
+ */
+export function periodLabel(m) {
+  if (m.labelFormat === 'month' && m.date) {
+    const [y, mo] = m.date.split('-').map(Number);
+    return `${MONTH_NAMES[mo - 1]}_${y}`;
+  }
+  if (m.labelFormat === 'none') return '';
+  return m.quarter ? underscored(m.quarter) : '';
+}
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** e.g. "Q3_APA_ACO_Board_Meeting_12092026.pptx" or "December_2026_APA_ACO_Board_Meeting_12092026.pptx" */
 export function deckFileName(m) {
-  return `${company(m.companyId).name} Board Meeting ${m.date}.pptx`;
-}
-export function minutesFileName(m) {
-  return `${company(m.companyId).name} Board Minutes ${m.date} DRAFT.docx`;
-}
-
-/* ---------- Formal minutes (.docx) ---------- */
-
-export async function buildMinutes(m) {
-  const D = window.docx;
   const co = company(m.companyId);
-  const legal = co.legalName || co.name;
-  const tz = zoneLabel(m);
-  const dirs = directorsOf(m);
-  const present = dirs.filter(d => d.inv.attended === true);
-  const absent = dirs.filter(d => d.inv.attended !== true);
-  const guestsPresent = m.guests.filter(g => g.attended !== false);
-  const q = quorumInfo(m);
-  const chair = present.find(d => /chair/i.test(d.seat?.title || '') && !/vice/i.test(d.seat?.title || ''));
-  const t = hhmm => hhmm ? `${fmtTime(hhmm)} ${tz} Time` : '[time]';
-  const nameWithTitle = d => `${d.person.name}${d.seat?.title ? ', ' + d.seat.title : ''}`;
-
-  const P = (text, opts = {}) => new D.Paragraph({
-    children: Array.isArray(text) ? text : [new D.TextRun({ text, bold: opts.bold, italics: opts.italics })],
-    alignment: opts.center ? D.AlignmentType.CENTER : D.AlignmentType.JUSTIFIED,
-    spacing: { after: opts.after ?? 160 },
-    indent: opts.indent ? { left: 720 } : undefined,
-    keepNext: opts.keepNext,
-  });
-  const H = text => new D.Paragraph({ children: [new D.TextRun({ text, bold: true, underline: {} })], spacing: { before: 200, after: 120 }, keepNext: true });
-  const bullet = text => new D.Paragraph({ text, bullet: { level: 0 }, spacing: { after: 60 } });
-
-  const body = [
-    P(legal.toUpperCase(), { bold: true, center: true, after: 60 }),
-    P(`MINUTES OF THE ${m.type === 'special' ? 'SPECIAL' : 'REGULAR'} MEETING OF THE BOARD OF DIRECTORS`, { bold: true, center: true, after: 60 }),
-    P(meetingDateLong(m), { center: true, after: 320 }),
-
-    P(`A ${m.type === 'special' ? 'special' : 'regular'} meeting of the Board of Directors (the “Board”) of ${legal} (the “Company”) was held on ${meetingDateLong(m)}, at ${m.location || '[location]'}.`),
-
-    H('Directors Present'),
-    ...(present.length ? present.map(d => bullet(nameWithTitle(d))) : [bullet('[none recorded]')]),
-    H('Directors Absent'),
-    ...(absent.length ? absent.map(d => bullet(nameWithTitle(d))) : [bullet('None')]),
-  ];
-  if (guestsPresent.length) {
-    body.push(H('Also Present'), ...guestsPresent.map(g => bullet(`${g.name}${g.role ? ', ' + g.role : ''}${g.affiliation ? ' (' + g.affiliation + ')' : ''}`)));
-  }
-
-  body.push(
-    H('Call to Order and Quorum'),
-    P(`${chair ? chair.person.name + ', Chair of the Board,' : '[Name], [Title],'} called the meeting to order at ${t(m.calledToOrder)}. ${signer()} recorded the minutes of the meeting. `
-      + `A quorum of the Board was present as of ${t(m.quorumTime)}, with ${q.present} of ${q.total} directors present`
-      + `${q.totalVoting ? `, representing ${round(q.presentVoting)}% of the voting interest` : ''}.`),
-  );
-
-  // Agenda items, in slide order, with their comments and motions
-  let n = 0;
-  const usedMotions = new Set();
-  for (const item of m.agenda) {
-    n++;
-    body.push(H(`${n}. ${item.title || 'Agenda item'}${item.slide ? ` (Slide ${item.slide})` : ''}`));
-    if (item.presenter) body.push(P(`${item.presenter} led the discussion of this item.`));
-    if (item.discussion) item.discussion.split(/\n+/).forEach(line => line.trim() && body.push(P(line.trim())));
-    for (const c of item.comments || []) {
-      const who = person(c.by)?.name || c.byName || 'A director';
-      if (c.comment) body.push(P(`${who} commented: ${c.comment}`));
-      if (c.response) body.push(P(`Response${c.respondedBy ? ' (' + c.respondedBy + ')' : ''}: ${c.response}`, { indent: true }));
-    }
-    for (const mo of m.motions.filter(x => x.agendaItemId === item.id)) { usedMotions.add(mo.id); body.push(...motionParas(mo)); }
-  }
-  const other = m.motions.filter(mo => !usedMotions.has(mo.id));
-  if (other.length) {
-    body.push(H(`${++n}. Other Business`));
-    for (const mo of other) body.push(...motionParas(mo));
-  }
-  if (m.notes?.trim()) {
-    body.push(H('[Secretary’s notes: edit into the minutes above or delete]'));
-    m.notes.split(/\n+/).forEach(l => l.trim() && body.push(P(l.trim(), { italics: true })));
-  }
-
-  body.push(
-    H('Adjournment'),
-    P(`There being no further business to come before the Board, the meeting was adjourned at ${t(m.adjournTime)}.`),
-    P('', { after: 400 }),
-    P('Respectfully submitted,', { after: 600 }),
-    P('______________________________', { after: 0 }),
-    P(`${signer()}, Secretary of the Meeting`, { after: 400 }),
-    P('Approved by the Board on: ____________________'),
-  );
-
-  function motionParas(mo) {
-    const tl = tally(m, mo);
-    const moved = person(mo.movedBy)?.name || '[director]';
-    const seconded = person(mo.secondedBy)?.name || '[director]';
-    const resultWord = { passed: 'approved', failed: 'did not approve', tabled: 'tabled', withdrawn: 'withdrew' }[mo.result] || '[result]';
-    const out = [];
-    if (mo.result === 'passed' || mo.result === 'failed') {
-      out.push(P(`Upon motion duly made by ${moved} and seconded by ${seconded}, the Board ${tl.unanimous && mo.result === 'passed' ? 'unanimously ' : ''}${resultWord} the following${mo.isResolution ? ' resolution' : ''}:`, { keepNext: true }));
-    } else {
-      out.push(P(`A motion was made by ${moved} and seconded by ${seconded}. The motion was ${mo.result === 'withdrawn' ? 'withdrawn' : mo.result === 'tabled' ? 'tabled' : '[result]'}:`, { keepNext: true }));
-    }
-    out.push(P([new D.TextRun({ text: mo.text || '[motion text]', bold: mo.isResolution })], { indent: true }));
-    if (!tl.unanimous && (tl.yes.length || tl.no.length || tl.abstain.length)) {
-      const parts = [];
-      if (tl.yes.length) parts.push(`In favor: ${tl.yes.join(', ')}`);
-      if (tl.no.length) parts.push(`Opposed: ${tl.no.join(', ')}`);
-      if (tl.abstain.length) parts.push(`Abstained: ${tl.abstain.join(', ')}`);
-      if (tl.recused.length) parts.push(`Recused: ${tl.recused.join(', ')}`);
-      out.push(P(parts.join('. ') + '.', { indent: true, italics: true }));
-    }
-    return out;
-  }
-
-  const doc = new D.Document({
-    creator: signer(),
-    title: `${co.name} Board Minutes ${m.date}`,
-    styles: { default: { document: { run: { font: 'Times New Roman', size: 24 } } } },
-    sections: [{
-      properties: { page: { margin: { top: 1440, bottom: 1440, left: 1440, right: 1440 } } },
-      headers: { default: new D.Header({ children: [new D.Paragraph({ alignment: D.AlignmentType.RIGHT, children: [new D.TextRun({ text: 'DRAFT: CONFIDENTIAL', size: 18, color: '8D868B' })] })] }) },
-      children: body,
-    }],
-  });
-  return D.Packer.toBlob(doc);
+  const label = periodLabel(m);
+  return `${label ? label + '_' : ''}${underscored(co.name)}_Board_Meeting_${mmddyyyy(m.date)}.pptx`;
+}
+/** e.g. "APA_ACO_BOD_Meeting_Minutes_12-09-2026.docx" */
+export function minutesFileName(m) {
+  return `${underscored(company(m.companyId).name)}_BOD_Meeting_Minutes_${mmddyyyy(m.date, '-')}.docx`;
 }
 
-const round = n => Math.round(n * 100) / 100;
+/* =========================================================
+   Formal minutes (.docx), in your house format:
+     header table (meeting, date/time, place, roles, attendance ✓/✗ with voting %, guests)
+     1. Call to Order
+     2..n. one numbered item per agenda item, with Motion / Second / Outcome under it
+     Next Meeting, Adjourn Meeting, "Respectfully Submitted" signature
+   Text in [square brackets] is highlighted yellow: it needs your attention.
+   ========================================================= */
+
+const TZ_ABBR = { 'America/Los_Angeles': 'PT', 'America/New_York': 'ET', 'America/Chicago': 'CT', 'America/Denver': 'MT' };
+const TNR = '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>';
+const WING = '<w:rFonts w:ascii="Wingdings" w:eastAsia="Wingdings" w:hAnsi="Wingdings" w:cs="Wingdings"/>';
+const BORDER = 'w:val="single" w:sz="4" w:space="0" w:color="C0C0C0"';
+
+/** One run of text. opts: b (bold), color, wing (Wingdings), hl (yellow highlight), sz (half-points) */
+function run(text, { b, color, wing, hl, sz = 22 } = {}) {
+  return `<w:r><w:rPr>${wing ? WING : TNR}${b ? '<w:b/><w:bCs/>' : ''}${color ? `<w:color w:val="${color}"/>` : ''}`
+    + `${sz ? `<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/>` : ''}${hl ? '<w:highlight w:val="yellow"/>' : ''}</w:rPr>`
+    + `<w:t xml:space="preserve">${encodeXml(text)}</w:t></w:r>`;
+}
+/** Text where any [placeholder] is highlighted yellow. */
+function text(t, opts = {}) {
+  return String(t ?? '').split(/(\[[^\]]*\])/).filter(Boolean)
+    .map(part => run(part, { ...opts, hl: opts.hl || /^\[.*\]$/.test(part) })).join('');
+}
+function para(runs, { list, numId, lvl = 0, indent, jc = 'both', manualNum } = {}) {
+  const pPr = [
+    list ? '<w:pStyle w:val="ListParagraph"/>' : '',
+    list && numId && manualNum == null ? `<w:numPr><w:ilvl w:val="${lvl}"/><w:numId w:val="${numId}"/></w:numPr>` : '',
+    '<w:spacing w:line="276" w:lineRule="auto"/>',
+    indent ? `<w:ind ${indent}/>` : '',
+    `<w:jc w:val="${jc}"/>`,
+  ].join('');
+  return `<w:p><w:pPr>${pPr}</w:pPr>${manualNum != null ? run(manualNum + '\t') : ''}${runs}</w:p>`;
+}
+const blank = (list = true) => `<w:p><w:pPr>${list ? '<w:pStyle w:val="ListParagraph"/>' : ''}<w:spacing w:line="276" w:lineRule="auto"/></w:pPr></w:p>`;
+
+/* ----- table cells ----- */
+function cell(width, paras, { fill, theme, span, noRight, noLeft, vAlign = 'center' } = {}) {
+  const b = `<w:tcBorders><w:top ${BORDER}/>${noLeft ? '<w:left w:val="nil"/>' : `<w:left ${BORDER}/>`}<w:bottom ${BORDER}/>${noRight ? '<w:right w:val="nil"/>' : `<w:right ${BORDER}/>`}</w:tcBorders>`;
+  const shd = fill ? `<w:shd w:val="clear" w:color="auto" w:fill="${fill}"${theme ? ` w:themeFill="${theme}"` : ''}/>` : '';
+  return `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/>${span ? `<w:gridSpan w:val="${span}"/>` : ''}${b}${shd}<w:vAlign w:val="${vAlign}"/></w:tcPr>${paras}</w:tc>`;
+}
+const cellPara = runs => `<w:p><w:pPr><w:jc w:val="left"/></w:pPr>${runs}</w:p>`;
+const label = t => cellPara(run(t, { color: '808080', sz: 0 }));
+const row = (cells, height = 315) => `<w:tr><w:trPr><w:trHeight w:val="${height}"/></w:trPr>${cells}</w:tr>`;
+
+export async function buildMinutes(m, templateBuf) {
+  const tpl = await inspectWordTemplate(templateBuf);
+  const co = company(m.companyId);
+  const mtz = co.minutesTimeZone || 'America/Los_Angeles';
+  const abbr = TZ_ABBR[mtz] || '';
+  const at = hhmm => hhmm ? timeIn(zonedToDate(m.date, hhmm, m.timeZone), mtz) : '[time]';
+  const atTz = hhmm => `${at(hhmm)} ${abbr}`;
+  const who = (ref, form = 'short') => refName(m, ref, form) || '[name]';
+  const term = co.definedTerm || 'Company';
+
+  /* ----- Header table ----- */
+  const dirs = directorsOf(m)
+    .map((d, i) => ({ ...d, i }))
+    .sort((a, b) => (Number(b.seat?.votingPct) || 0) - (Number(a.seat?.votingPct) || 0) || a.i - b.i);
+  const mark = present => run(present ? 'ü' : 'û', { wing: true }) + run(' ');
+  const memberPara = d => cellPara(mark(d.inv.attended === true) + run(`${refName(m, d.person.id, 'list')}${d.seat?.votingPct != null && d.seat.votingPct !== '' ? ` (${d.seat.votingPct}%)` : ''}`));
+  const guestPara = g => cellPara(mark(g.attended !== false) + run(g.name || '[guest]'));
+  const half = list => [list.slice(0, Math.ceil(list.length / 2)), list.slice(Math.ceil(list.length / 2))];
+  const [d1, d2] = half(dirs), [g1, g2] = half(m.guests);
+  const empty = cellPara('');
+
+  const valueRow = (lbl, value) => row(cell(2070, label(lbl), { fill: 'D9D9D9' }) + cell(8015, cellPara(text(value || '[ ]')), { span: 2 }));
+  const bandRow = t => row(cell(2070, label(' '), { fill: 'D9D9D9' }) + cell(8015, cellPara(run(t, { color: 'FFFFFF' })), { span: 2, fill: tpl.headerFill, theme: 'text1' }), 46);
+
+  const table = `<w:tbl><w:tblPr><w:tblW w:w="10085" w:type="dxa"/><w:tblInd w:w="-10" w:type="dxa"/><w:tblLayout w:type="fixed"/>`
+    + `<w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>`
+    + `<w:tblGrid><w:gridCol w:w="2070"/><w:gridCol w:w="3780"/><w:gridCol w:w="4235"/></w:tblGrid>`
+    + valueRow('Meeting', `${co.legalName || co.name} (the “${term}”) Board Members and Officers (the “Board”)`)
+    + valueRow('Date / time', `${longDate(m.date)}, ${at(m.time)} – ${at(m.endTime)} ${abbr}`)
+    + valueRow('Place', m.location)
+    + valueRow('Meeting called by', who(m.calledBy, 'list'))
+    + valueRow('Meeting Facilitated by', who(m.facilitatedBy, 'list'))
+    + valueRow('Type of meeting', m.type || 'Quarterly')
+    + valueRow('Note taker', m.noteTaker || userName())
+    + bandRow('Board Members (Voting Percentage)')
+    + row(cell(2070, label('Attendees:') + cellPara(run('ü', { wing: true, color: '808080', sz: 0 }) + run(' PRESENT', { color: '808080', sz: 0 }))
+        + cellPara(run('û', { wing: true, color: '808080', sz: 0 }) + run(' ABSENT', { color: '808080', sz: 0 })), { fill: 'D9D9D9' })
+      + cell(3780, d1.map(memberPara).join('') || empty, { noRight: true, vAlign: 'top' })
+      + cell(4235, d2.map(memberPara).join('') || empty, { noLeft: true, vAlign: 'top' }), 162)
+    + bandRow('Guests')
+    + row(cell(2070, label(' '), { fill: 'D9D9D9' })
+      + cell(3780, g1.map(guestPara).join('') || empty, { noRight: true, vAlign: 'top' })
+      + cell(4235, g2.map(guestPara).join('') || empty, { noLeft: true, vAlign: 'top' }))
+    + `</w:tbl>`;
+
+  /* ----- Numbered items ----- */
+  let n = 0;
+  const out = [];
+  const item = (title, body) => {
+    n++;
+    out.push(para(run(title, { b: true }) + run(': ') + text(body), { list: true, numId: tpl.numId, manualNum: tpl.numId ? null : `${n}.`, indent: tpl.numId ? '' : 'w:left="720" w:hanging="360"' }));
+    out.push(blank());
+  };
+  const motionParas = (mo, letter) => {
+    const ps = [];
+    const sub = { list: true, numId: tpl.numId, lvl: 1, manualNum: tpl.numId ? null : `${letter}.`, indent: tpl.numId ? '' : 'w:left="1440" w:hanging="360"' };
+    ps.push(para(run('Motion', { b: true }) + run(': ', { b: true }) + text(motionSentence(who(mo.movedBy), mo.text)), sub));
+    ps.push(para(run('Second: ', { b: true }) + text(who(mo.secondedBy)), { list: true, indent: 'w:left="1440"' }));
+    ps.push(para(run('Outcome: ', { b: true }) + text(outcome(mo)), { list: true, indent: 'w:left="1440"' }));
+    ps.push(blank(false));
+    return ps;
+  };
+  const q = quorumInfo(m);
+
+  // 1. Call to Order
+  item('Call to Order', `${who(m.calledBy)} called the meeting to order at ${atTz(m.calledToOrder)}. `
+    + `${q.hasQuorum ? 'A quorum was present.' : '[A quorum was not recorded as present.]'} `
+    + `${who(m.actingSecretary)} served as Acting Secretary of the meeting.`);
+
+  // Agenda items (skip ones the fixed items already cover)
+  const used = new Set();
+  for (const a of m.agenda) {
+    const t = (a.title || '').trim();
+    if (!a.approvesMinutesOf && /^(call to order|next meeting|adjourn)/i.test(t) && !a.discussion) continue;
+    const motions = m.motions.filter(mo => mo.agendaItemId === a.id);
+    motions.forEach(mo => used.add(mo.id));
+    if (a.approvesMinutesOf) {
+      const prev = meeting(a.approvesMinutesOf);
+      const when = prev ? monthYear(prev.date) : '[month year]';
+      item('Meeting Minutes Approval', a.discussion?.trim() || `The Board was presented with the notes from the ${when} board meeting, for their consideration and approval.`);
+      out.pop(); // keep the motion directly under the item, like your minutes
+      motions.forEach((mo, i) => {
+        const mm = mo.text?.trim() ? mo : { ...mo, text: `approve the ${when} board notes as written, moving them into the record.` };
+        out.push(blank(), ...motionParas(mm, letters[i]));
+      });
+      if (!motions.length) out.push(blank());
+      continue;
+    }
+    item(t || '[Agenda item]', itemBody(a));
+    if (motions.length) {
+      out.pop();
+      motions.forEach((mo, i) => out.push(blank(), ...motionParas(mo, letters[i])));
+    }
+  }
+  // Motions not tied to an agenda item
+  const loose = m.motions.filter(mo => !used.has(mo.id));
+  if (loose.length) {
+    item('Other Business', 'The following motion' + (loose.length > 1 ? 's were' : ' was') + ' brought before the Board.');
+    out.pop();
+    loose.forEach((mo, i) => out.push(blank(), ...motionParas(mo, letters[i])));
+  }
+  if (m.notes?.trim()) item('[Additional notes: edit into the items above or delete]', m.notes.trim().replace(/\s*\n+\s*/g, ' '));
+
+  item('Next Meeting', m.nextMeetingNote?.trim() || 'The next meeting will be scheduled after the meeting.');
+  item('Adjourn Meeting', `With no further business to discuss, ${who(m.adjournMovedBy)} moved to adjourn the meeting. `
+    + `${who(m.adjournSecondedBy)} seconded, and the motion passed unanimously. The meeting adjourned at ${atTz(m.adjournTime)}.`);
+
+  // Signature
+  const sig = (t, extra = '') => `<w:p><w:pPr><w:ind ${extra}/><w:jc w:val="right"/></w:pPr>${t ? text(t) : ''}</w:p>`;
+  out.push(blank(false),
+    sig('Respectfully Submitted,', 'w:left="2880" w:firstLine="720"'),
+    sig(''), sig(''),
+    sig(who(m.actingSecretary, 'list'), 'w:left="3600"'),
+    sig('Acting Secretary of the meeting', 'w:left="3600"'));
+
+  const body = '<w:p/>' + table + blank(false) + out.join('');
+  return fillWordTemplate(templateBuf, body, { date: m.date });
+
+  /* ----- helpers using this meeting ----- */
+  function itemBody(a) {
+    let s = (a.discussion || '').trim().replace(/\s*\n+\s*/g, ' ');
+    if (!s) s = `[${a.presenter || 'Presenter'} presented the Board with …]`;
+    if (!/[.!?]$/.test(s)) s += '.';
+    const comments = (a.comments || []).filter(c => c.comment || c.response);
+    for (const c of comments) {
+      if (c.comment) s += ` ${who(c.by)} ${/^(asked|noted|commented|raised|shared|discussed|questioned|mentioned|requested|suggested)\b/i.test(c.comment) ? '' : 'commented: '}${c.comment.trim()}${/[.!?]$/.test(c.comment.trim()) ? '' : '.'}`;
+      if (c.response) s += ` ${c.response.trim()}${/[.!?]$/.test(c.response.trim()) ? '' : '.'}`;
+    }
+    if (!/questions or concerns/i.test(s)) s += comments.length ? ' There were no other questions or concerns raised.' : ' There were no questions or concerns raised.';
+    return s;
+  }
+  function outcome(mo) {
+    const present = directorsOf(m).filter(d => d.inv.attended === true);
+    const by = v => present.filter(d => mo.votes?.[d.person.id] === v).map(d => refName(m, d.person.id, 'short'));
+    const yes = by('yes'), no = by('no'), abst = by('abstain'), rec = by('recused');
+    const unanimous = present.length > 0 && yes.length === present.length;
+    const record = [no.length && `Opposed: ${no.join(', ')}`, abst.length && `Abstained: ${abst.join(', ')}`, rec.length && `Recused: ${rec.join(', ')}`].filter(Boolean).join('; ');
+    switch (mo.result) {
+      case 'passed': return unanimous ? 'The motion passed unanimously.' : `The motion passed${record ? ` (${record})` : ''}.`;
+      case 'failed': return `The motion did not pass${record ? ` (${record})` : ''}.`;
+      case 'tabled': return 'The motion was tabled.';
+      case 'withdrawn': return 'The motion was withdrawn.';
+      default: return '[Outcome]';
+    }
+  }
+}
+const letters = 'abcdefghijklmnopqrstuvwxyz';
+
+/** "Dr. Young" + "approve the December 2025 board notes" → "Dr. Young moved to approve the December 2025 board notes." */
+function motionSentence(mover, raw) {
+  let t = (raw || '').trim();
+  if (!t) return `${mover} moved to [describe the motion].`;
+  if (/^resolved/i.test(t)) return `${mover} moved to adopt the following resolution: ${t}`;
+  t = t.replace(/^(a\s+)?motion\s+to\s+/i, '').replace(/^to\s+/i, '');
+  if (/^[A-Z][a-z]/.test(t)) t = t[0].toLowerCase() + t.slice(1);
+  return `${mover} moved to ${t}${/[.!?]$/.test(t) ? '' : '.'}`;
+}

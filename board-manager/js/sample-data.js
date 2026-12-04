@@ -12,8 +12,8 @@ function day(offset) {
 export function sampleData() {
   const d = emptyData();
   d.companies = [
-    { id: 'co1', name: 'Northwind Health', legalName: 'Northwind Health, Inc.', notes: '' },
-    { id: 'co2', name: 'Plumtree Labs', legalName: 'Plumtree Labs LLC', notes: '' },
+    { id: 'co1', name: 'Northwind ACO', legalName: 'Northwind ACO Inc.', definedTerm: 'ACO', minutesTimeZone: 'America/Los_Angeles', templates: {}, notes: '' },
+    { id: 'co2', name: 'Plumtree Care Partners', legalName: 'Plumtree Care Partners ACO', definedTerm: 'ACO', minutesTimeZone: 'America/Los_Angeles', templates: {}, notes: '' },
   ];
   const names = [
     ['Avery Chen', 'avery.chen@example.com'], ['Jordan Patel', 'jordan.patel@example.com'],
@@ -22,8 +22,9 @@ export function sampleData() {
     ['Sam Whitaker', 'sam.whitaker@example.com'], ['Drew Nakamura', 'drew.n@example.com'],
     ['Quinn Alvarez', 'quinn.alvarez@example.com'], ['Harper Doyle', 'harper.doyle@example.com'],
   ];
+  const hon = ['Dr.', 'Mr.', 'Dr.', 'Ms.', 'Dr.', 'Mr.', 'Dr.', 'Dr.', 'Ms.', 'Mr.'];
   d.people = names.map(([name, email], i) => ({
-    id: 'p' + (i + 1), name, email, tin: i % 3 === 0 ? `000-00-${String(1000 + i * 37).slice(-4)}` : '',
+    id: 'p' + (i + 1), honorific: hon[i], name, email, tin: i % 3 === 0 ? `000-00-${String(1000 + i * 37).slice(-4)}` : '',
     otherAffiliations: ['Summit Ventures', 'Self-employed', 'Bayview Capital', ''][i % 4], notes: '',
   }));
   let s = 0;
@@ -49,12 +50,12 @@ export function sampleData() {
 
   d.meetings = [
     {
-      id: 'm1', companyId: 'co1', type: 'regular', date: day(-95), time: '13:00', timeZone: 'America/New_York', location: 'Microsoft Teams',
+      id: 'm1', companyId: 'co1', type: 'Quarterly', quarter: 'Q2', date: day(-95), time: '17:00', endTime: '17:45', calledBy: 'p2', facilitatedBy: 'p2', actingSecretary: 'p2', noteTaker: 'Grayson Tabor', adjournMovedBy: 'p1', adjournSecondedBy: 'p3', nextMeetingNote: 'The next meeting will be scheduled after the meeting.', timeZone: 'America/New_York', location: 'Microsoft Teams',
       stage: 'closed', prep: check(d.settings.prepChecklist, true), followup: check(d.settings.followupChecklist, true),
       invitees: inv(['p1', 'p2', 'p3', 'p4', 'p5', 'p6'], ['p1', 'p2', 'p3', 'p4', 'p6']),
       guests: [{ id: 'g1', name: 'Pat Moreno', role: 'Counsel', affiliation: 'Moreno & Hill LLP', attended: true }],
       deckLink: 'https://example.sharepoint.com/sites/board/deck-q3', deckFile: '', inviteSentOn: day(-130),
-      calledToOrder: '13:02', quorumTime: '13:04', adjournTime: '14:31',
+      calledToOrder: '17:03', quorumTime: '17:04', adjournTime: '17:41',
       agenda: [
         { id: 'a1', slide: '2', title: 'CEO update', presenter: 'Jordan Patel', discussion: 'Revenue ahead of plan; hiring on track.', comments: [{ id: 'k1', by: 'p3', comment: 'Asked about churn in Q3.', response: 'Churn flat at 2.1%; details to follow.' }] },
         { id: 'a2', slide: '5', title: 'FY27 budget', presenter: 'Taylor Brooks', discussion: 'Budget presented for approval.', comments: [] },
@@ -64,22 +65,24 @@ export function sampleData() {
       minutes: { draftedOn: day(-90), approvedOn: day(-30), approvedAtMeetingId: 'm2' },
     },
     {
-      id: 'm2', companyId: 'co1', type: 'regular', date: day(-30), time: '13:00', timeZone: 'America/New_York', location: 'Microsoft Teams',
+      id: 'm2', companyId: 'co1', type: 'Quarterly', quarter: 'Q3', date: day(-30), time: '17:00', endTime: '17:45', calledBy: 'p2', facilitatedBy: 'p2', actingSecretary: 'p2', noteTaker: 'Grayson Tabor', adjournMovedBy: 'p1', adjournSecondedBy: 'p6', nextMeetingNote: 'The next meeting will be scheduled after the meeting.', timeZone: 'America/New_York', location: 'Microsoft Teams',
       stage: 'followup', prep: check(d.settings.prepChecklist, true), followup: check(d.settings.followupChecklist, false),
       invitees: inv(['p1', 'p2', 'p3', 'p4', 'p5', 'p6'], ['p1', 'p2', 'p4', 'p5', 'p6']),
-      guests: [], deckLink: 'https://example.sharepoint.com/sites/board/deck-q4', deckFile: '', inviteSentOn: day(-60),
-      calledToOrder: '13:01', quorumTime: '13:03', adjournTime: '14:12',
-      agenda: [{ id: 'a3', slide: '2', title: 'Approval of minutes: prior meeting', presenter: 'Secretary', discussion: '', comments: [], approvesMinutesOf: 'm1' },
-        { id: 'a4', slide: '3', title: 'Strategic partnership', presenter: 'Jordan Patel', discussion: 'Discussed term sheet with Bayview.', comments: [] }],
+      guests: [{ id: 'g2', name: 'Dr. Jeremy Jackson', role: 'Management', affiliation: 'Quality', attended: true }, { id: 'g3', name: 'Michelle Amador', role: 'Management', affiliation: 'Compliance', attended: true }, { id: 'g4', name: 'Dr. Kevin Chang', role: 'Guest', affiliation: '', attended: false }],
+      deckLink: 'https://example.sharepoint.com/sites/board/deck-q4', deckFile: '', inviteSentOn: day(-60),
+      calledToOrder: '17:02', quorumTime: '17:03', adjournTime: '17:44',
+      agenda: [{ id: 'a3', slide: '2', title: 'Meeting Minutes Approval', presenter: '', discussion: '', comments: [], approvesMinutesOf: 'm1' },
+        { id: 'a4', slide: '4', title: 'Performance Year 2026 (“PY2026”) Forecast', presenter: 'Mr. Patel', discussion: 'Mr. Patel presented the Board with a review of the ACO’s PY2026 financial forecast, including an average membership of 40,453 members and a CMS MLR of 94.1%.', comments: [{ id: 'k2', by: 'p3', comment: 'asked whether the forecast includes the Q4 stop-loss adjustment', response: 'Mr. Patel confirmed that it does.' }] },
+        { id: 'a5', slide: '6', title: 'Compliance Review', presenter: 'Michelle Amador', discussion: 'Michelle Amador informed the Board that there were no compliance issues received for the quarter.', comments: [] }],
       motions: [
-        { id: 'mo2', agendaItemId: 'a3', text: 'Motion to approve the minutes of the prior meeting.', movedBy: 'p1', secondedBy: 'p6', votes: { p1: 'yes', p2: 'yes', p4: 'yes', p5: 'yes', p6: 'yes' }, result: 'passed', isResolution: false },
-        { id: 'mo3', agendaItemId: 'a4', text: 'RESOLVED, that management is authorized to negotiate a partnership agreement with Bayview.', movedBy: 'p2', secondedBy: 'p5', votes: { p1: 'yes', p2: 'yes', p4: 'no', p5: 'yes', p6: 'abstain' }, result: 'passed', isResolution: true },
+        { id: 'mo2', agendaItemId: 'a3', text: '', movedBy: 'p1', secondedBy: 'p6', votes: { p1: 'yes', p2: 'yes', p4: 'yes', p5: 'yes', p6: 'yes' }, result: 'passed', isResolution: false },
+        { id: 'mo3', agendaItemId: 'a4', text: 'adopt the 2027 incentive allocation methodology as presented', movedBy: 'p2', secondedBy: 'p5', votes: { p1: 'yes', p2: 'yes', p4: 'no', p5: 'yes', p6: 'abstain' }, result: 'passed', isResolution: true },
       ],
       notes: '', actions: [{ id: 'x2', text: 'Send partnership draft to counsel', owner: 'Jordan Patel', due: day(5), done: false }],
       minutes: {},
     },
     {
-      id: 'm3', companyId: 'co2', type: 'regular', date: day(12), time: '11:00', timeZone: 'America/New_York', location: 'HQ Boardroom + Teams',
+      id: 'm3', companyId: 'co2', type: 'Quarterly', quarter: 'Q4', date: day(12), time: '17:00', endTime: '17:45', calledBy: 'p8', facilitatedBy: 'p8', actingSecretary: 'p8', noteTaker: 'Grayson Tabor', timeZone: 'America/New_York', location: 'HQ Boardroom + Teams',
       stage: 'prep', prep: check(d.settings.prepChecklist, false), followup: check(d.settings.followupChecklist, false).map(i => ({ ...i, done: false })),
       invitees: [{ personId: 'p1', rsvp: 'accepted', attended: null }, { personId: 'p7', rsvp: 'accepted', attended: null }, { personId: 'p8', rsvp: 'pending', attended: null }, { personId: 'p10', rsvp: 'declined', attended: null }],
       guests: [], deckLink: '', deckFile: '', inviteSentOn: day(-3), calledToOrder: '', quorumTime: '', adjournTime: '',

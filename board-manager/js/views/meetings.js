@@ -1,5 +1,6 @@
 /* Meetings list + the "New meeting" dialog. */
-import { store, sortedMeetings, meetingTitle, companyName, seatsOn, personName, createMeeting, progress, STAGES, minutesPending } from '../state.js';
+import { store, sortedMeetings, meetingTitle, companyName, seatsOn, personName, createMeeting, progress, STAGES, minutesPending, MEETING_TYPES, addMinutes, listName, person, labelFields } from '../state.js';
+import { deckFileName } from '../generators.js';
 import { esc, fmtDateShort, fmtTime, modal, toast, formData, $, $$, ZONES } from '../utils.js';
 
 const stagePill = { prep: 'blue', meeting: 'amber', followup: 'amber', closed: 'green' };
@@ -52,20 +53,23 @@ export function openNewMeeting(companyId) {
       <div class="form-grid">
         <label class="field"><span>Company</span>
           <select name="companyId">${companies.map(c => `<option value="${c.id}" ${c.id === companyId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
-        <label class="field"><span>Type</span>
-          <select name="type"><option value="regular">Regular meeting</option><option value="special">Special meeting</option></select></label>
+        <label class="field"><span>Type of meeting</span>
+          <select name="type">${MEETING_TYPES.map(t => `<option>${t}</option>`).join('')}</select></label>
         <label class="field"><span>Date</span><input type="date" name="date" required></label>
-        <div class="row" style="gap:8px;align-items:flex-end">
-          <label class="field" style="flex:1"><span>Start time</span><input type="time" name="time" value="13:00"></label>
-          <label class="field" style="flex:1"><span>Time zone</span>
+        <div class="row" style="gap:8px;align-items:flex-end;flex-wrap:nowrap">
+          <label class="field" style="flex:1"><span>Start</span><input type="time" name="time" value="17:00"></label>
+          <label class="field" style="flex:1"><span>End</span><input type="time" name="endTime" value="17:45"></label>
+          <label class="field" style="flex:1.2"><span>Time zone</span>
             <select name="timeZone">${Object.entries(ZONES).map(([k, v]) => `<option value="${k}" ${k === tz ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
         </div>
-        <label class="field full"><span>Location / meeting link</span><input type="text" name="location" placeholder="e.g. Microsoft Teams, HQ Boardroom"></label>
+        <label class="field full"><span>Location / meeting link</span><input type="text" name="location" placeholder="e.g. Microsoft Teams Meeting"></label>
+        ${labelFields({ labelFormat: lastLabelFormat(companyId || companies[0].id) })}
+        <div class="full small muted" id="fname-preview"></div>
       </div>
       <hr class="sep">
       <div class="row between"><h3 style="margin:0">Board members to invite</h3>
         <span class="small"><a href="#" id="sel-all">Select all</a> · <a href="#" id="sel-none">None</a></span></div>
-      <p class="small muted">Shows members whose seat is active on the meeting date. Observers and other attendees can be added on the meeting page.</p>
+      <p class="small muted">Shows members whose seat is active on the meeting date. Guests can be added on the meeting page. Roles (called by, facilitator, acting secretary) carry over from this company's last meeting.</p>
       <div id="invitee-list"></div>
       <div id="minutes-note" class="small muted" style="margin-top:10px"></div>`,
     onOpen(form) {
@@ -74,15 +78,24 @@ export function openNewMeeting(companyId) {
         const seats = seatsOn(cid, date);
         $('#invitee-list', form).innerHTML = seats.length ? `<table><tbody>${seats.map(s => `
           <tr><td style="width:30px"><input type="checkbox" class="inv" value="${s.personId}" checked></td>
-          <td>${esc(personName(s.personId))}</td><td class="muted">${esc(s.title || '')}</td>
+          <td>${esc(listName(person(s.personId)))}</td><td class="muted">${esc(s.title || '')}</td>
           <td class="muted">${s.votingPct != null ? s.votingPct + '% vote' : ''}</td></tr>`).join('')}</tbody></table>`
           : `<div class="empty">No active board members for this company on that date. Add seats on the company page.</div>`;
         const pend = minutesPending(cid);
         $('#minutes-note', form).textContent = pend.length
           ? `An "Approval of minutes" agenda item will be added for ${pend.length} earlier meeting${pend.length > 1 ? 's' : ''} awaiting approval.` : '';
       };
-      form.companyId.onchange = refresh;
-      form.date.onchange = refresh;
+      form.time.onchange = () => { form.endTime.value = addMinutes(form.time.value, 45); };
+      const preview = () => {
+        $('[data-quarter-field]', form).style.display = form.labelFormat.value === 'quarter' ? '' : 'none';
+        const fake = { companyId: form.companyId.value, date: form.date.value || new Date().toISOString().slice(0, 10), labelFormat: form.labelFormat.value, quarter: form.quarter.value };
+        $('#fname-preview', form).textContent = 'Deck file name: ' + deckFileName(fake);
+      };
+      form.labelFormat.onchange = preview;
+      form.quarter.oninput = preview;
+      form.companyId.onchange = () => { form.labelFormat.value = lastLabelFormat(form.companyId.value); refresh(); preview(); };
+      form.date.onchange = () => { refresh(); preview(); };
+      preview();
       $('#sel-all', form).onclick = e => { e.preventDefault(); $$('.inv', form).forEach(c => c.checked = true); };
       $('#sel-none', form).onclick = e => { e.preventDefault(); $$('.inv', form).forEach(c => c.checked = false); };
       refresh();
@@ -96,4 +109,10 @@ export function openNewMeeting(companyId) {
       location.hash = `#/meetings/${m.id}`;
     },
   });
+}
+
+/** The label format used at this company's most recent meeting (so you only choose it once). */
+function lastLabelFormat(companyId) {
+  const prior = store.data.meetings.filter(m => m.companyId === companyId).sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0];
+  return prior?.labelFormat || 'quarter';
 }

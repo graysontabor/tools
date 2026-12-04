@@ -170,6 +170,52 @@ export async function saveDocument(pathParts, fileName, blob) {
   return null;
 }
 
+/* ---------- Templates (per company) ---------- */
+
+const memoryFiles = new Map();   // used in demo mode instead of the folder
+
+/** Saves a template file under Templates/<company>/ and returns the path parts to remember. */
+export async function saveTemplate(companyFolder, fileName, blob) {
+  const parts = ['Templates', safeName(companyFolder)];
+  if (demoMode || !dirHandle) { memoryFiles.set([...parts, fileName].join('/'), blob); return { parts, name: fileName }; }
+  let dir = dirHandle;
+  for (const part of parts) dir = await dir.getDirectoryHandle(part, { create: true });
+  const fh = await dir.getFileHandle(safeName(fileName), { create: true });
+  const w = await fh.createWritable();
+  await w.write(blob);
+  await w.close();
+  return { parts, name: safeName(fileName) };
+}
+
+/** Reads a saved template ({parts, name}) → ArrayBuffer, or null if it's missing. */
+export async function readTemplate(ref) {
+  if (!ref) return null;
+  try {
+    if (demoMode || !dirHandle) {
+      const b = memoryFiles.get([...ref.parts, ref.name].join('/'));
+      return b ? b.arrayBuffer() : null;
+    }
+    let dir = dirHandle;
+    for (const part of ref.parts) dir = await dir.getDirectoryHandle(part);
+    return await (await (await dir.getFileHandle(ref.name)).getFile()).arrayBuffer();
+  } catch (e) {
+    if (e.name === 'NotFoundError') return null;
+    throw e;
+  }
+}
+
+/** Opens a file picker and returns the chosen File (or null if cancelled). */
+export function pickFile(accept) {
+  return new Promise(resolve => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = accept;
+    input.onchange = () => resolve(input.files[0] || null);
+    input.addEventListener('cancel', () => resolve(null));
+    input.click();
+  });
+}
+
 export function download(fileName, blob) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);

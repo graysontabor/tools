@@ -22,6 +22,13 @@ export function nowHHMM() {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
+/** Current time as "HH:MM" in a given time zone (e.g. the meeting's). */
+export function nowIn(timeZone) {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date());
+  const get = t => parts.find(p => p.type === t).value;
+  return `${get('hour')}:${get('minute')}`;
+}
+
 /** "2026-12-10" → "Thursday, December 10, 2026" */
 export function fmtDate(iso, opts = { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) {
   if (!iso) return '';
