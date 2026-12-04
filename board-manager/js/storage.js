@@ -155,13 +155,8 @@ async function dailyBackup(data) {
 export async function saveDocument(pathParts, fileName, blob) {
   if (!demoMode && dirHandle) {
     try {
-      let dir = dirHandle;
-      for (const part of pathParts) dir = await dir.getDirectoryHandle(safeName(part), { create: true });
-      const fh = await dir.getFileHandle(safeName(fileName), { create: true });
-      const w = await fh.createWritable();
-      await w.write(blob);
-      await w.close();
-      return [dirHandle.name, ...pathParts.map(safeName), safeName(fileName)].join(' / ');
+      const ref = await writeNewFile(pathParts, fileName, blob);
+      return [dirHandle.name, ...ref.parts, ref.name].join(' / ');
     } catch (e) {
       console.warn('Could not save into folder, downloading instead', e);
     }
@@ -170,25 +165,54 @@ export async function saveDocument(pathParts, fileName, blob) {
   return null;
 }
 
-/* ---------- Templates (per company) ---------- */
+/* ---------- Files kept in the folder (templates, uploaded documents) ----------
+   SAFETY RULE: the app never overwrites or deletes a file in your folder.
+   New files that would clash with an existing name get " (2)", " (3)"… added. */
 
 const memoryFiles = new Map();   // used in demo mode instead of the folder
 
-/** Saves a template file under Templates/<company>/ and returns the path parts to remember. */
-export async function saveTemplate(companyFolder, fileName, blob) {
-  const parts = ['Templates', safeName(companyFolder)];
-  if (demoMode || !dirHandle) { memoryFiles.set([...parts, fileName].join('/'), blob); return { parts, name: fileName }; }
+/** Finds a name that doesn't exist yet in a folder: "Minutes.docx" → "Minutes (2).docx" */
+async function freeName(dir, name) {
+  const dot = name.lastIndexOf('.');
+  const base = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : '';
+  for (let i = 1; i < 1000; i++) {
+    const candidate = i === 1 ? name : `${base} (${i})${ext}`;
+    try { await dir.getFileHandle(candidate); } catch (e) { if (e.name === 'NotFoundError') return candidate; throw e; }
+  }
+  throw new Error('Too many files with the same name');
+}
+
+/**
+ * Writes a NEW file under the data folder (sub-folders are created as needed).
+ * Returns { parts, name }: remember this to read the file later.
+ */
+export async function writeNewFile(pathParts, fileName, blob) {
+  const parts = pathParts.map(safeName);
+  if (demoMode || !dirHandle) {
+    let name = safeName(fileName), i = 2;
+    while (memoryFiles.has([...parts, name].join('/'))) name = safeName(fileName).replace(/(\.[^.]+)?$/, ` (${i++})$1`);
+    memoryFiles.set([...parts, name].join('/'), blob);
+    return { parts, name };
+  }
   let dir = dirHandle;
   for (const part of parts) dir = await dir.getDirectoryHandle(part, { create: true });
-  const fh = await dir.getFileHandle(safeName(fileName), { create: true });
+  const name = await freeName(dir, safeName(fileName));
+  const fh = await dir.getFileHandle(name, { create: true });
   const w = await fh.createWritable();
   await w.write(blob);
   await w.close();
-  return { parts, name: safeName(fileName) };
+  return { parts, name };
 }
 
-/** Reads a saved template ({parts, name}) → ArrayBuffer, or null if it's missing. */
-export async function readTemplate(ref) {
+/** Saves a company template as a new dated file (older templates stay in the folder). */
+export async function saveTemplate(companyFolder, fileName, blob) {
+  const dot = fileName.lastIndexOf('.');
+  const dated = `${fileName.slice(0, dot)} ${new Date().toISOString().slice(0, 10)}${fileName.slice(dot)}`;
+  return writeNewFile(['Templates', companyFolder], dated, blob);
+}
+
+/** Reads a file saved earlier ({ parts, name }) → ArrayBuffer, or null if it's missing. */
+export async function readFile(ref) {
   if (!ref) return null;
   try {
     if (demoMode || !dirHandle) {
@@ -202,6 +226,14 @@ export async function readTemplate(ref) {
     if (e.name === 'NotFoundError') return null;
     throw e;
   }
+}
+export const readTemplate = readFile;
+
+/** Copies the current data file into backups/ with a label (e.g. before upgrading its format). */
+export async function backupCopy(data, label) {
+  if (demoMode || !dirHandle) return;
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+  await writeNewFile(['backups'], `board-data-${label}-${stamp}.json`, new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
 }
 
 /** Opens a file picker and returns the chosen File (or null if cancelled). */

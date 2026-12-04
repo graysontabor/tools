@@ -4,7 +4,7 @@
    ========================================================= */
 
 import * as storage from './storage.js';
-import { store, subscribe, onStatus, replaceData, normalize, emptyData, saveNow, hasUnsaved, userName, setUserName } from './state.js';
+import { store, subscribe, onStatus, replaceData, normalize, emptyData, saveNow, hasUnsaved, userName, setUserName, isNewerData, SCHEMA } from './state.js';
 import { $, $$, esc, toast } from './utils.js';
 import { sampleData } from './sample-data.js';
 
@@ -48,12 +48,16 @@ function renderStatus() {
   const where = storage.folderName();
   const labels = {
     idle: `Folder: ${where}`, saved: `✓ Saved to ${where}`, pending: 'Saving…', saving: 'Saving…',
-    error: '⚠ Not saved', conflict: '⚠ Not saved', demo: 'Demo mode: changes are not saved',
+    error: '⚠ Not saved', conflict: '⚠ Not saved', demo: 'Demo mode: changes are not saved', readonly: '⚠ Read-only',
   };
   el.textContent = ready ? (storage.isDemo() ? labels.demo : labels[store.status] || '') : '';
 
   const banner = $('#banner');
-  if (store.status === 'conflict') {
+  if (store.readOnly && ready) {
+    banner.innerHTML = `<div class="banner error"><span>This data was saved by a newer version of Board Manager. To protect it, this page won't save changes.
+      Refresh the page (Ctrl+F5) to load the latest version.</span><button class="btn sm" id="c-refresh">Refresh</button></div>`;
+    $('#c-refresh').onclick = () => location.reload(true);
+  } else if (store.status === 'conflict') {
     const r = store.conflict;
     banner.innerHTML = `<div class="banner warn">
       <span><b>${esc(r?.savedBy || 'Someone')}</b> saved changes at ${r?.savedAt ? new Date(r.savedAt).toLocaleTimeString() : 'just now'}
@@ -75,8 +79,9 @@ function renderStatus() {
 
 async function reloadFromDisk() {
   const d = await storage.load();
+  store.readOnly = isNewerData(d);
   replaceData(d || emptyData());
-  store.status = 'saved';
+  store.status = store.readOnly ? 'readonly' : 'saved';
   renderStatus();
   toast('Loaded the latest version from the folder');
 }
@@ -102,10 +107,16 @@ function startPolling() {
 async function openFolder(handle) {
   storage.useFolder(handle);
   const data = await storage.load();
+  // Safety: never let an older copy of the app save over data from a newer one
+  store.readOnly = isNewerData(data);
+  // Before upgrading an older data file to the new format, keep an untouched copy in backups/
+  const upgrading = data && !store.readOnly && (data.meta?.schema || 1) < SCHEMA;
+  if (upgrading) await storage.backupCopy(JSON.parse(JSON.stringify(data)), `before-upgrade-v${SCHEMA}`);
   replaceData(normalize(data));
+  if (upgrading) await saveNow();   // write the upgraded format right away
   ready = true;
   if (!data) await saveNow(true);   // first time: create board-data.json
-  store.status = 'saved';
+  store.status = store.readOnly ? 'readonly' : 'saved';
   render(); renderStatus();
   startPolling();
 }

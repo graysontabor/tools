@@ -14,11 +14,20 @@ It's plain HTML, CSS and JavaScript. There's no build step, no server and no dat
 | **All board data** (members, TINs, meetings) | One file, `board-data.json`, in a folder **you** choose |
 | Generated decks and minutes | `Meetings/<Company>/<date>/` inside that same folder |
 | Each company's deck and minutes templates | `Templates/<Company>/` inside that same folder |
+| Uploaded documents | `Documents/Board Members/<name>/` and `Documents/Companies/<name>/` |
 | Daily backups | `backups/` inside that same folder |
 
 The data **never goes to GitHub**. The browser reads and writes the folder directly.
 
 **To share with coworkers,** use a SharePoint (or OneDrive) folder that is synced to each person's computer. Whoever can open that SharePoint folder can use the app, and nobody else can. You manage access in SharePoint, as you already do.
+
+### Your folder is safe when you update the app
+
+Updating the app (replacing the `board-manager` folder in your repo) only changes code on GitHub. It never touches your data folder. On top of that:
+- **Nothing is ever overwritten or deleted.** New decks, minutes, templates and documents that would clash with an existing file get " (2)", " (3)"… added. Removing a document from a record only takes it off the list; the file stays in the folder.
+- **Format upgrades are backed up first.** When a new version changes how data is stored, an untouched copy is saved as `backups/board-data-before-upgrade-….json` before anything changes. Fields the app doesn't recognize are kept as they are.
+- **Old copies can't damage new data.** If a coworker's browser still has an older version of the app loaded, it opens the data **read-only** and asks them to refresh.
+- A backup of the data file is also kept for each day you use the app, in `backups/`.
 
 > ⚠️ Never put `board-data.json` or the `Meetings`/`backups` folders into this repository. The included `.gitignore` blocks them as a safety net.
 
@@ -65,8 +74,10 @@ Each time you reopen the app, click **Reconnect**. For security, the browser ask
  On a company's page, **+ Add board member** sets the person's title on that board, voting %, payment opt-in and start date.
 **End seat** moves someone to **Board history**. Their record and past attendance are kept.
 
-**Board members:** set each person's title (Dr., Mr., Ms.) separately from their name. Minutes then list them as "Dr. Thomas Lam" and refer to them as "Dr. Lam" or "Mr. Tracewski". One profile per person, even if they sit on several boards. Each profile holds their name, email, TIN (masked, with a *Show* link) and current company. Title, voting % and payment opt-in are stored per board seat, because they can differ between boards.
+**Board members:** title, voting %, payment opt-in, **TIN** and **Legal Business Name (LBN)** are set on each board seat, so one person can use a different TIN/LBN on each board. Set each person's title (Dr., Mr., Ms.) separately from their name. Minutes then list them as "Dr. Thomas Lam" and refer to them as "Dr. Lam" or "Mr. Tracewski". One profile per person, even if they sit on several boards. Each profile holds their name, email, TIN (masked, with a *Show* link) and current company. Title, voting % and payment opt-in are stored per board seat, because they can differ between boards.
 **Attendance** is the number of meetings marked *Present* ÷ the number of meetings the person was added to. Only meetings that have been held count.
+
+**Documents:** every board member and company record has a *Documents* section. Use **+ Upload document**, give it a name (e.g. "2026 W-9"), and click the name any time to download it. A copy is stored in your data folder.
 
 **Meetings:** **+ New meeting**, then pick the company, date and time. The invite list fills in automatically with members whose seat is active on that date. Each meeting has three stages.
 
@@ -106,6 +117,7 @@ js/views/meetings.js    Meetings list + "New meeting" dialog
 js/views/meeting-detail.js  A single meeting (Prep / Meeting / Follow-up)
 js/views/companies.js   Companies, current board, board history, seat dialogs
 js/views/people.js      Board member directory and profiles
+js/views/documents.js   Uploaded documents on board member and company records
 js/views/settings.js    Settings, checklist templates, backup/restore
 lib/                    JSZip (edits .docx/.pptx), PptxGenJS (fallback deck), minutes-base.docx (plain minutes template)
 ```

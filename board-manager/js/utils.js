@@ -183,7 +183,7 @@ export async function copyRich(html, text) {
 export function maskTin(tin) {
   if (!tin) return '';
   const digits = tin.replace(/\D/g, '');
-  return '•••-••-' + digits.slice(-4);
+  return '•••••' + digits.slice(-4);
 }
 
 export function pct(n, d) { return d ? Math.round((n / d) * 100) : 0; }

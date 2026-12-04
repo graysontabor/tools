@@ -24,12 +24,16 @@ export function sampleData() {
   ];
   const hon = ['Dr.', 'Mr.', 'Dr.', 'Ms.', 'Dr.', 'Mr.', 'Dr.', 'Dr.', 'Ms.', 'Mr.'];
   d.people = names.map(([name, email], i) => ({
-    id: 'p' + (i + 1), honorific: hon[i], name, email, tin: i % 3 === 0 ? `000-00-${String(1000 + i * 37).slice(-4)}` : '',
-    otherAffiliations: ['Summit Ventures', 'Self-employed', 'Bayview Capital', ''][i % 4], notes: '',
+    id: 'p' + (i + 1), honorific: hon[i], name, email, employer: ['Summit Ventures', '', 'Bayview Capital', ''][i % 4], notes: '', documents: [],
   }));
   let s = 0;
-  const seat = (personId, companyId, title, votingPct, paymentOptIn, startDate, endDate = '', endReason = '') =>
-    d.seats.push({ id: 's' + (++s), personId, companyId, title, votingPct, paymentOptIn, startDate, endDate, endReason });
+  // Fictional TINs / Legal Business Names, set per seat (Avery Chen uses a different one on each board)
+  const lbns = { p1: ['Avery Chen MD, A Professional Corporation', '12-3456789'], p3: ['Reyes Family Medicine Inc', '23-4567890'], p5: ['Okafor Medical Group', '34-5678901'], p7: ['Whitaker Health LLC', '45-6789012'] };
+  const seat = (personId, companyId, title, votingPct, paymentOptIn, startDate, endDate = '', endReason = '') => {
+    let [lbn, tin] = lbns[personId] || ['', ''];
+    if (personId === 'p1' && companyId === 'co2') [lbn, tin] = ['Chen Cardiology Associates', '56-7890123'];
+    d.seats.push({ id: 's' + (++s), personId, companyId, title, votingPct, paymentOptIn, lbn, tin, startDate, endDate, endReason });
+  };
 
   seat('p1', 'co1', 'Chair', 20, true, '2021-01-01');
   seat('p2', 'co1', 'President', 15, false, '2022-03-15');

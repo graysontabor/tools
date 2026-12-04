@@ -67,7 +67,7 @@ p { margin: 0 0 .75rem; }
 .nav a.active { background: rgba(255,255,255,.16); color: #fff; }
 .save-status { font-size: 12.5px; color: rgba(255,255,255,.75); white-space: nowrap; }
 
-.container { max-width: 1180px; margin: 0 auto; padding: 24px 28px 80px; }
+.container { max-width: 1360px; margin: 0 auto; padding: 28px 32px 80px; }
 
 /* ---------- Banner (connection / conflict messages) ---------- */
 .banner {
@@ -141,7 +141,7 @@ input[type=checkbox] { accent-color: var(--plum-600); width: 16px; height: 16px;
 /* ---------- Tables ---------- */
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
-th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+th, td { text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 th { font-size: 12px; font-weight: 600; color: var(--ink-2); text-transform: uppercase; letter-spacing: .03em; background: var(--plum-50); }
 tr:last-child td { border-bottom: none; }
 tbody tr:hover td { background: #fcfafb; }
@@ -254,3 +254,31 @@ td.actions { text-align: right; white-space: nowrap; }
 .kv dt { color: var(--ink-2); font-size: 12.5px; font-weight: 550; padding-top: 1px; }
 .kv dd { margin: 0; }
 hr.sep { border: none; border-top: 1px solid var(--line); margin: 16px 0; }
+
+/* ---------- Board members directory ---------- */
+.people-table td { vertical-align: top; padding-top: 14px; padding-bottom: 14px; }
+.person-name { font-weight: 650; font-size: 14.5px; white-space: nowrap; }
+.muted-link { color: var(--ink-2); }
+.seat-line + .seat-line { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.seat-main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.seat-main .pill { margin-left: 4px; }
+.seat-sub { margin-top: 3px; font-size: 12.5px; color: var(--ink-2); }
+.dot { color: var(--ink-3); margin: 0 2px; }
+.masked { white-space: nowrap; }
+
+/* ---------- Seat cards on a profile ---------- */
+.seat-card { border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+.seat-card + .seat-card { margin-top: 12px; }
+.seat-card.former { background: #faf8f9; }
+.seat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 20px; margin-top: 12px; }
+.seat-grid .lbl { display: block; font-size: 12px; font-weight: 550; color: var(--ink-2); margin-bottom: 2px; }
+@media (max-width: 900px) { .seat-grid { grid-template-columns: 1fr 1fr; } }
+
+/* ---------- Documents ---------- */
+.doc-link { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; }
+.file-badge {
+  display: inline-grid; place-items: center; min-width: 38px; height: 22px; padding: 0 6px; border-radius: 5px;
+  background: var(--plum-100); color: var(--plum-700); font-size: 10.5px; font-weight: 700; letter-spacing: .03em;
+}
+.kv dd { min-width: 0; overflow-wrap: anywhere; }
+.kv.compact { grid-template-columns: 96px 1fr; }

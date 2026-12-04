@@ -1,9 +1,12 @@
 /* Companies: list, current board roster, board history, meetings. */
+import { listName as listNameOf } from '../state.js';
 import { store, mutate, company, currentSeats, pastSeats, person, personName, attendance, sortedMeetings, meetingTitle,
   upcomingMeetings, deleteCompany, SEAT_TITLES, STAGES } from '../state.js';
 import { esc, uid, modal, confirmDialog, toast, formData, fmtDateShort, todayISO, $, $$, ZONES } from '../utils.js';
 import * as storage from '../storage.js';
 import { personForm, readPersonForm } from './people.js';
+import { documentsCard, bindDocuments } from './documents.js';
+import { maskTin } from '../utils.js';
 
 /* ---------- List ---------- */
 export function renderList(el) {
@@ -80,22 +83,24 @@ export function renderDetail(el, id) {
       <button class="tab ${tab === 'board' ? 'active' : ''}" data-tab="board">Current board</button>
       <button class="tab ${tab === 'history' ? 'active' : ''}" data-tab="history">Board history (${past.length})</button>
       <button class="tab ${tab === 'meetings' ? 'active' : ''}" data-tab="meetings">Meetings (${meetings.length})</button>
+      <button class="tab ${tab === 'documents' ? 'active' : ''}" data-tab="documents">Documents (${(c.documents || []).length})</button>
     </div>
+    ${tab === 'documents' ? documentsCard('company', id) : ''}
 
     ${tab === 'board' ? `
       <div class="card" style="padding:0">
         <div class="card-head" style="padding:14px 18px 0"><h3>Current board</h3><button class="btn primary sm" id="add-seat">+ Add board member</button></div>
         ${seats.length ? `<div class="table-wrap"><table>
-          <thead><tr><th>Name</th><th>Board title</th><th>Voting %</th><th>Payment</th><th>Attendance</th><th>Email</th><th>Since</th><th></th></tr></thead>
+          <thead><tr><th>Name / Legal Business Name</th><th>Board title</th><th>Voting %</th><th>Payment</th><th>TIN</th><th>Attendance</th><th>Since</th><th></th></tr></thead>
           <tbody>${seats.map(s => {
             const p = person(s.personId), a = attendance(s.personId, id);
             return `<tr>
-              <td><a href="#/people/${s.personId}"><b>${esc(p?.name)}</b></a></td>
+              <td><a href="#/people/${s.personId}"><b>${esc(listNameOf(p))}</b></a>${s.lbn ? `<div class="small muted">${esc(s.lbn)}</div>` : ''}</td>
               <td>${esc(s.title)}</td>
               <td>${s.votingPct != null ? s.votingPct + '%' : ''}</td>
               <td>${s.paymentOptIn ? '<span class="pill green">Opted in</span>' : '<span class="pill gray">Opted out</span>'}</td>
-              <td title="Meetings marked present ÷ meetings added to">${a.label}${a.pct != null ? ` <span class="small muted">(${a.pct}%)</span>` : ''}</td>
-              <td class="small">${p?.email ? `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : ''}</td>
+              <td class="nowrap masked small">${s.tin ? maskTin(s.tin) : '<span class="muted">—</span>'}</td>
+              <td class="nowrap" title="Meetings marked present ÷ meetings added to">${a.label}${a.pct != null ? ` <span class="small muted">(${a.pct}%)</span>` : ''}</td>
               <td class="nowrap">${s.startDate ? fmtDateShort(s.startDate) : ''}</td>
               <td class="actions"><button class="btn sm" data-edit-seat="${s.id}">Edit</button>
                 <button class="btn sm" data-end-seat="${s.id}">End seat</button></td>
@@ -139,6 +144,7 @@ export function renderDetail(el, id) {
     }
   };
   $$('[data-template]', el).forEach(b => b.onclick = () => uploadTemplate(c, b.dataset.template));
+  bindDocuments(el);
   const add = $('#add-seat', el);
   if (add) add.onclick = () => editSeat({ companyId: id });
   $$('[data-edit-seat]', el).forEach(b => b.onclick = () => editSeat(store.data.seats.find(s => s.id === b.dataset.editSeat)));
@@ -173,6 +179,8 @@ export function editSeat(seat) {
         <label class="field"><span>Start date</span><input type="date" name="startDate" value="${esc(seat.startDate || todayISO())}"></label>
         <label class="field" style="align-self:end"><span>&nbsp;</span>
           <label><input type="checkbox" name="paymentOptIn" ${seat.paymentOptIn ? 'checked' : ''}> Opted in for payment</label></label>
+        <label class="field"><span>Legal Business Name (LBN) for this board</span><input type="text" name="lbn" value="${esc(seat.lbn)}" placeholder="e.g. Thomas S Lam A Professional Corporation"></label>
+        <label class="field"><span>TIN for this board (if applicable)</span><input type="password" name="tin" value="${esc(seat.tin)}" autocomplete="off" placeholder="EIN or SSN"></label>
         ${!isNew && seat.endDate ? `
           <label class="field"><span>End date</span><input type="date" name="endDate" value="${esc(seat.endDate)}"></label>
           <label class="field"><span>Reason</span><input type="text" name="endReason" value="${esc(seat.endReason)}"></label>` : ''}
@@ -183,7 +191,7 @@ export function editSeat(seat) {
     },
     onSave(form) {
       const f = formData(form);
-      const seatFields = { title: f.title, votingPct: f.votingPct, startDate: f.startDate, paymentOptIn: f.paymentOptIn };
+      const seatFields = { title: f.title, votingPct: f.votingPct, startDate: f.startDate, paymentOptIn: f.paymentOptIn, lbn: f.lbn, tin: f.tin };
       if (!isNew) {
         if ('endDate' in f) Object.assign(seatFields, { endDate: f.endDate, endReason: f.endReason });
         mutate(d => Object.assign(d.seats.find(s => s.id === seat.id), seatFields));
@@ -194,7 +202,7 @@ export function editSeat(seat) {
         const p = readPersonForm(form);
         if (!p.name) { toast('Enter the new person\'s name', 'error'); return false; }
         personId = uid('p_');
-        mutate(d => d.people.push({ id: personId, ...p }), { render: false });
+        mutate(d => d.people.push({ id: personId, documents: [], ...p }), { render: false });
       }
       if (store.data.seats.some(s => s.personId === personId && s.companyId === seat.companyId && !s.endDate)) {
         toast('This person already has a current seat on this board', 'error'); return false;

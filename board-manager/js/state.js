@@ -9,8 +9,10 @@
      meta:      { rev, savedBy, savedAt, schema }
      settings:  { prepChecklist: [labels], followupChecklist: [labels], defaultTimeZone }
      companies: [{ id, name, legalName, notes }]
-     people:    [{ id, name, email, tin, otherAffiliations, notes }]
-     seats:     [{ id, personId, companyId, title, votingPct, paymentOptIn, startDate, endDate, endReason }]
+     companies[].documents / people[].documents: [{ id, title, file:{parts,name}, originalName, size, type, uploadedOn, uploadedBy }]
+     people:    [{ id, honorific, name, email, employer, notes, documents }]
+     seats:     [{ id, personId, companyId, title, votingPct, paymentOptIn, tin, lbn, startDate, endDate, endReason }]
+                 → TIN and Legal Business Name (LBN) are per seat, so one person can use different ones on different boards
                  → a seat with no endDate is a CURRENT board member; ended seats are the history
      meetings:  [{ id, companyId, type, date, time, timeZone, location, stage,
                    prep:[checklist], followup:[checklist], invitees:[{personId, rsvp, attended}],
@@ -23,7 +25,9 @@
 import { uid, todayISO, fmtDateShort } from './utils.js';
 import * as storage from './storage.js';
 
-export const SCHEMA = 1;
+/* Data format version. Raise it when the shape of the data changes, and add an
+   upgrade step in normalize(). Upgrades must only ADD or COPY fields, never delete. */
+export const SCHEMA = 2;
 
 export const STAGES = [
   { key: 'prep', label: 'Prep', desc: 'Invite, RSVPs, deck' },
@@ -70,9 +74,26 @@ export function normalize(d) {
   const base = emptyData();
   d = d || base;
   d.meta = { ...base.meta, ...(d.meta || {}) };
+  if (!d.meta.schema) d.meta.schema = 1;
   d.settings = { ...base.settings, ...(d.settings || {}) };
   for (const k of ['companies', 'people', 'seats', 'meetings']) d[k] = d[k] || [];
-  for (const c of d.companies) c.templates ||= {};
+  for (const c of d.companies) { c.templates ||= {}; c.documents ||= []; }
+  for (const p of d.people) p.documents ||= [];
+
+  // Upgrade 1 → 2: TIN and "current company" (used as the Legal Business Name) move from the
+  // person to each of their seats. The old values are kept under person.legacy, never deleted.
+  if ((d.meta.schema || 1) < 2) {
+    for (const p of d.people) {
+      const tin = p.tin || '', lbn = p.otherAffiliations || '';
+      for (const s of d.seats.filter(x => x.personId === p.id)) {
+        if (s.tin === undefined) s.tin = tin;
+        if (s.lbn === undefined) s.lbn = lbn;
+      }
+      if (tin || lbn) p.legacy = { ...(p.legacy || {}), tin, otherAffiliations: lbn };
+      delete p.tin; delete p.otherAffiliations;
+    }
+  }
+  for (const s of d.seats) { s.tin ??= ''; s.lbn ??= ''; }
   for (const m of d.meetings) {
     m.invitees ||= []; m.guests ||= []; m.agenda ||= []; m.motions ||= []; m.actions ||= [];
     m.prep ||= []; m.followup ||= []; m.minutes ||= {};
@@ -80,14 +101,19 @@ export function normalize(d) {
     if (m.type === 'special') m.type = 'Special';
     m.labelFormat ||= 'quarter';
   }
+  if (d.meta.schema < SCHEMA) d.meta.schema = SCHEMA;
   return d;
 }
+
+/** True if the data file was saved by a NEWER version of the app than this one. */
+export const isNewerData = d => (d?.meta?.schema || 1) > SCHEMA;
 
 /* ---------- Store + saving ---------- */
 
 export const store = {
   data: emptyData(),
-  status: 'idle',      // idle | saving | saved | error | conflict
+  status: 'idle',      // idle | saving | saved | error | conflict | readonly
+  readOnly: false,     // true when the file came from a newer app version (prevents losing its data)
   conflict: null,      // remote info when someone else saved
   lastError: null,
 };
@@ -112,6 +138,7 @@ export function mutate(fn, { render = true } = {}) {
 
 function scheduleSave() {
   if (storage.isDemo()) { store.status = 'demo'; return; }
+  if (store.readOnly) { store.status = 'readonly'; notifyStatus(); return; }
   clearTimeout(saveTimer);
   store.status = 'pending';
   notifyStatus();
@@ -121,6 +148,7 @@ function scheduleSave() {
 export async function saveNow(force = false) {
   clearTimeout(saveTimer);
   if (storage.isDemo()) return;
+  if (store.readOnly) { store.status = 'readonly'; notifyStatus(); return; }
   if (store.status === 'conflict' && !force) return;
   store.status = 'saving'; notifyStatus();
   try {
