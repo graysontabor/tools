@@ -1,0 +1,78 @@
+[
+  {
+    "id": "tcmxg59zg5p6hgz",
+    "label": "TC1",
+    "variant": "Standard",
+    "values": {
+      "acoName": "Aurora Valley Test ACO, LLC",
+      "partyName": "Quillan Test Medical Group, P.C.",
+      "tin": "00-4100000",
+      "noticeAddress": "100 Kestrel Test Way, Suite 1A, Columbus, OH 43215",
+      "cmsModel": "LEAD",
+      "perfYear": "2027",
+      "effectiveDate": "January 1, 2027",
+      "acoSigner": "Avery Dunmore",
+      "acoSignerTitle": "Chief Executive Officer",
+      "partySigner": "Blake Lockhart",
+      "partySignerTitle": "President"
+    },
+    "notes": ""
+  },
+  {
+    "id": "tcmxg59zg55araj",
+    "label": "TC2",
+    "variant": "Non-standard",
+    "values": {
+      "acoName": "Aurora Valley Test ACO, LLC",
+      "partyName": "Rosemere Test Family Practice, PLLC",
+      "tin": "00-4101731",
+      "noticeAddress": "111 Lantern Test Road, Suite 2A, Nashville, TN 37203",
+      "cmsModel": "LEAD",
+      "perfYear": "2027",
+      "effectiveDate": "January 1, 2027",
+      "acoSigner": "Casey Thornbury",
+      "acoSignerTitle": "Managing Partner",
+      "partySigner": "Devon Ellsworth",
+      "partySignerTitle": "Chief Operating Officer"
+    },
+    "notes": ""
+  },
+  {
+    "id": "tcmxg59zg51qkd6",
+    "label": "TC3",
+    "variant": "Standard",
+    "values": {
+      "acoName": "Birchline Test ACO, LLC",
+      "partyName": "Sablewood Test Clinic, P.A.",
+      "tin": "00-4103559",
+      "noticeAddress": "122 Marigold Test Avenue, Suite 3B, Raleigh, NC 27601",
+      "cmsModel": "LEAD",
+      "perfYear": "2027",
+      "effectiveDate": "January 1, 2027",
+      "acoSigner": "Emerson Montrose",
+      "acoSignerTitle": "Medical Director",
+      "partySigner": "Finley Underhill",
+      "partySignerTitle": "Executive Director"
+    },
+    "notes": ""
+  },
+  {
+    "id": "tcmxg59zg5loudi",
+    "label": "TC4",
+    "variant": "Non-standard",
+    "values": {
+      "acoName": "Birchline Test ACO, LLC",
+      "partyName": "Tamarind Test Cardiology Associates, LLC",
+      "tin": "00-4105290",
+      "noticeAddress": "133 Northwind Test Boulevard, Suite 4B, Richmond, VA 23219",
+      "cmsModel": "LEAD",
+      "perfYear": "2027",
+      "effectiveDate": "January 1, 2027",
+      "acoSigner": "Harper Fairbanks",
+      "acoSignerTitle": "Chief Financial Officer",
+      "partySigner": "Jordan Northcott",
+      "partySignerTitle": "Practice Administrator"
+    },
+    "notes": ""
+  }
+]

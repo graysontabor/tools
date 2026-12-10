@@ -1,0 +1,8 @@
+{
+  "name": "intelagree-template-qa",
+  "private": true,
+  "type": "module",
+  "description": "Test and sign-off tool for IntelAgree templates (static site; no build step).",
+  "scripts": { "test": "node tests/compare.test.mjs" },
+  "devDependencies": { "jszip": "3.10.1", "diff": "5.2.0", "@xmldom/xmldom": "^0.8.10" }
+}
