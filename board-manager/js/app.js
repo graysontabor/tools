@@ -47,10 +47,11 @@ function renderStatus() {
   const el = $('#save-status');
   const where = storage.folderName();
   const labels = {
-    idle: `Folder: ${where}`, saved: `✓ Saved to ${where}`, pending: 'Saving…', saving: 'Saving…',
-    error: '⚠ Not saved', conflict: '⚠ Not saved', demo: 'Demo mode: changes are not saved', readonly: '⚠ Read-only',
+    idle: `Folder: ${where}`, saved: `Saved to ${where}`, pending: 'Saving…', saving: 'Saving…',
+    error: 'Not saved', conflict: 'Not saved', demo: 'Demo mode: changes are not saved', readonly: 'Read-only',
   };
   el.textContent = ready ? (storage.isDemo() ? labels.demo : labels[store.status] || '') : '';
+  el.dataset.status = store.readOnly ? 'readonly' : store.status || '';
 
   const banner = $('#banner');
   if (store.readOnly && ready) {

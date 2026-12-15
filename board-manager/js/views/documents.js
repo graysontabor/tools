@@ -10,7 +10,7 @@
    ========================================================= */
 
 import { store, mutate, person, company, userName } from '../state.js';
-import { esc, uid, modal, confirmDialog, toast, fmtDateShort, todayISO, $, $$ } from '../utils.js';
+import { esc, uid, modal, confirmDialog, toast, fmtDateShort, todayISO, $, $$, ICON } from '../utils.js';
 import * as storage from '../storage.js';
 
 const owner = (kind, id) => kind === 'person' ? person(id) : company(id);
@@ -43,7 +43,7 @@ export function documentsCard(kind, id) {
         <td class="nowrap small">${fmtDateShort(d.uploadedOn)}${d.uploadedBy ? `<div class="muted">${esc(d.uploadedBy)}</div>` : ''}</td>
         <td class="nowrap small muted">${size(d.size)}</td>
         <td class="actions"><button class="btn sm ghost" data-doc-action="edit" data-id="${d.id}">Rename</button>
-          <button class="btn sm ghost danger" data-doc-action="remove" data-id="${d.id}" title="Remove from list (file stays in the folder)">✕</button></td>
+          <button class="btn sm ghost danger" data-doc-action="remove" data-id="${d.id}" title="Remove from list (file stays in the folder)">${ICON.x}</button></td>
       </tr>`).join('')}</tbody></table></div>`
       : `<div class="empty">No documents yet. Upload W-9s, agreements, bios, signed minutes and so on.</div>`}
   </div>`;

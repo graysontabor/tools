@@ -11,7 +11,7 @@
 
 import { store, mutate, meeting, company, person, personName, meetingTitle, seatFor, seatsOn, directorsOf, quorumInfo, tally,
   autoChecks, syncMinutesApprovals, progress, tick, STAGES, GUEST_ROLES, isCurrentSeat, listName, refName, MEETING_TYPES, userName, labelFields } from '../state.js';
-import { esc, uid, fmtDateShort, fmtTime, nowIn, todayISO, modal, confirmDialog, toast, formData, copyRich, copyText, $, $$, ZONES } from '../utils.js';
+import { esc, uid, fmtDateShort, fmtTime, nowIn, todayISO, modal, confirmDialog, toast, formData, copyRich, copyText, $, $$, ZONES, ICON } from '../utils.js';
 import { inviteEmail, deckEmail, mailto, bothTimes, meetingDateLong, buildDeck, buildMinutes, deckFileName, minutesFileName } from '../generators.js';
 import { frameworkDeckFromTemplate } from '../office.js';
 import { uploadTemplate } from './companies.js';
@@ -43,7 +43,7 @@ export function render(el, id) {
     <div class="stepper">
       ${STAGES.map((s, i) => `
         <button class="step ${i < curIdx ? 'done' : ''} ${i === curIdx ? 'current' : ''} ${s.key === viewing ? 'viewing' : ''}" data-action="view" data-stage="${s.key}">
-          <span class="num">${i < curIdx ? '✓' : i + 1}</span>
+          <span class="num">${i < curIdx ? ICON.check : i + 1}</span>
           <span><span class="t">${s.label}</span><br><span class="d">${s.desc}</span></span>
         </button>`).join('')}
     </div>
@@ -176,7 +176,7 @@ function agendaBlock(m, a, i, dirsPresent) {
         <input type="text" data-scope="agenda" data-id="${a.id}" data-f="presenter" value="${esc(a.presenter)}" placeholder="Presenter" class="inline-input" style="flex:1">
         <button class="btn sm ghost" data-action="move-agenda" data-id="${a.id}" data-dir="-1" title="Move up" ${i === 0 ? 'disabled' : ''}>↑</button>
         <button class="btn sm ghost" data-action="move-agenda" data-id="${a.id}" data-dir="1" title="Move down" ${i === m.agenda.length - 1 ? 'disabled' : ''}>↓</button>
-        <button class="btn sm ghost danger" data-action="del-agenda" data-id="${a.id}" title="Delete">✕</button>
+        <button class="btn sm ghost danger" data-action="del-agenda" data-id="${a.id}" title="Delete">${ICON.x}</button>
       </div>
       ${a.approvesMinutesOf ? `<div class="small muted" style="margin-bottom:6px">Passing a motion on this item marks the earlier meeting's minutes as approved.</div>` : ''}
       <textarea data-scope="agenda" data-id="${a.id}" data-f="discussion" placeholder="Discussion notes" style="min-height:60px">${esc(a.discussion)}</textarea>
@@ -188,7 +188,7 @@ function agendaBlock(m, a, i, dirsPresent) {
             <select data-scope="comment" data-parent="${a.id}" data-id="${c.id}" data-f="by" style="width:170px">${attendeeOptions(c.by)}</select>
             <textarea data-scope="comment" data-parent="${a.id}" data-id="${c.id}" data-f="comment" placeholder="Comment / question" style="flex:1;min-height:38px">${esc(c.comment)}</textarea>
             <textarea data-scope="comment" data-parent="${a.id}" data-id="${c.id}" data-f="response" placeholder="Response" style="flex:1;min-height:38px">${esc(c.response)}</textarea>
-            <button class="btn sm ghost danger" data-action="del-comment" data-parent="${a.id}" data-id="${c.id}">✕</button>
+            <button class="btn sm ghost danger" data-action="del-comment" data-parent="${a.id}" data-id="${c.id}" aria-label="Remove">${ICON.x}</button>
           </div>`).join('')}
         <div class="row" style="margin-top:8px">
           <button class="btn sm" data-action="add-comment" data-id="${a.id}">+ Comment</button>
@@ -209,7 +209,7 @@ function motionBlock(m, mo, dirsPresent) {
       <div class="block-head">
         <span class="title">Motion ${mo.result ? `<span class="pill ${resultPill}">${mo.result}</span>` : ''} ${t.unanimous ? '<span class="pill green">Unanimous</span>' : ''}</span>
         <label class="small"><input type="checkbox" data-scope="motion" data-id="${mo.id}" data-f="isResolution" ${mo.isResolution ? 'checked' : ''}> Resolution</label>
-        <button class="btn sm ghost danger" data-action="del-motion" data-id="${mo.id}">✕</button>
+        <button class="btn sm ghost danger" data-action="del-motion" data-id="${mo.id}" aria-label="Remove">${ICON.x}</button>
       </div>
       <textarea data-scope="motion" data-id="${mo.id}" data-f="text" placeholder="What was moved, e.g. approve the December 2025 board notes as written, moving them into the record" style="min-height:50px">${esc(mo.text)}</textarea>
       <div class="row" style="margin-top:10px">
@@ -294,14 +294,14 @@ function followupView(m) {
           <td><input type="text" class="inline-input" data-scope="action" data-id="${a.id}" data-f="text" value="${esc(a.text)}" placeholder="What needs to happen"></td>
           <td><input type="text" class="inline-input" data-scope="action" data-id="${a.id}" data-f="owner" value="${esc(a.owner)}" list="owners"></td>
           <td><input type="date" class="inline-input" data-scope="action" data-id="${a.id}" data-f="due" value="${esc(a.due)}"></td>
-          <td class="actions"><button class="btn sm ghost danger" data-action="del-action" data-id="${a.id}">✕</button></td>
+          <td class="actions"><button class="btn sm ghost danger" data-action="del-action" data-id="${a.id}" aria-label="Remove">${ICON.x}</button></td>
         </tr>`).join('')}</tbody></table>
         <datalist id="owners">${m.invitees.map(i => `<option value="${esc(personName(i.personId))}">`).join('')}${m.guests.map(g => `<option value="${esc(g.name)}">`).join('')}</datalist>`
         : '<div class="empty">No action items.</div>'}
     </div>
 
     <div class="row" style="margin-top:20px;justify-content:flex-end">
-      ${m.stage === 'followup' ? '<button class="btn primary" data-action="set-stage" data-to="closed">Close meeting ✓</button>' : ''}
+      ${m.stage === 'followup' ? '<button class="btn primary" data-action="set-stage" data-to="closed">Close meeting</button>' : ''}
       ${m.stage === 'closed' ? '<span class="pill green">This meeting is closed</span> <button class="btn sm" data-action="set-stage" data-to="followup">Reopen</button>' : ''}
     </div>`;
 }
@@ -344,7 +344,7 @@ function inviteeTable(m, mode) {
             <button class="yes ${inv.attended === true ? 'on' : ''}" data-action="attend" data-pid="${inv.personId}" data-val="true">Present</button>
             <button class="no ${inv.attended === false ? 'on' : ''}" data-action="attend" data-pid="${inv.personId}" data-val="false">Absent</button>
           </span></td>`}
-        <td class="actions"><button class="btn sm ghost danger" data-action="remove-invitee" data-pid="${inv.personId}" title="Remove from this meeting">✕</button></td>
+        <td class="actions"><button class="btn sm ghost danger" data-action="remove-invitee" data-pid="${inv.personId}" title="Remove from this meeting">${ICON.x}</button></td>
       </tr>`;
     }).join('')}</tbody></table>`;
 }
@@ -358,7 +358,7 @@ function guestsBlock(m, showAttendance) {
       <td style="width:170px"><select class="inline-input" data-scope="guest" data-id="${g.id}" data-f="role">${GUEST_ROLES.map(r => `<option ${g.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select></td>
       <td><input type="text" class="inline-input" data-scope="guest" data-id="${g.id}" data-f="affiliation" value="${esc(g.affiliation)}" placeholder="Organization / title"></td>
       ${showAttendance ? `<td style="width:110px"><label class="small"><input type="checkbox" data-scope="guest" data-id="${g.id}" data-f="attended" ${g.attended !== false ? 'checked' : ''}> Present</label></td>` : ''}
-      <td class="actions"><button class="btn sm ghost danger" data-action="remove-guest" data-id="${g.id}">✕</button></td>
+      <td class="actions"><button class="btn sm ghost danger" data-action="remove-guest" data-id="${g.id}" aria-label="Remove">${ICON.x}</button></td>
     </tr>`).join('')}</tbody></table>` : '<div class="small muted">None. Add the CEO, counsel, observers and others here.</div>'}`;
 }
 

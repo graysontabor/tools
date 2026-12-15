@@ -88,6 +88,10 @@ export function dateIn(date, timeZone) {
 
 /* ---------- DOM helpers ---------- */
 
+// Line icons (lucide paths), 16px, 1.5 stroke, colored by the surrounding text.
+const svg = (path) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+export const ICON = { x: svg('<path d="M18 6 6 18M6 6l12 12"/>'), check: svg('<path d="M20 6 9 17l-5-5"/>') };
+
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
@@ -111,7 +115,7 @@ export function modal({ title, body, saveLabel = 'Save', onSave, wide = false, h
   root.innerHTML = `
     <div class="modal-backdrop">
       <form class="modal ${wide ? 'wide' : ''}" novalidate>
-        <div class="modal-head"><h2>${esc(title)}</h2><button type="button" class="btn ghost sm" data-close>✕</button></div>
+        <div class="modal-head"><h2>${esc(title)}</h2><button type="button" class="btn ghost sm" data-close aria-label="Close">${ICON.x}</button></div>
         <div class="modal-body">${body}</div>
         <div class="modal-foot">
           <button type="button" class="btn" data-close>${hideSave ? 'Close' : 'Cancel'}</button>

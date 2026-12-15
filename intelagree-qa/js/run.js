@@ -5,7 +5,7 @@ import { generateTestCases, validateTestCases, testCasesToCsv } from './testcase
 import { extractFile } from './extract.js';
 import { compareAgreement } from './compare.js';
 import { renderCompareReport, summaryChips } from './report.js';
-import { esc, toast, ask, modal, closeModal, pickFiles, download, fmtDate, fmtDay, statusBadge, badge, safeName, parseCsv } from './ui.js';
+import { esc, toast, ask, modal, closeModal, pickFiles, download, fmtDate, fmtDay, statusBadge, badge, safeName, parseCsv, ICON } from './ui.js';
 
 export const ROOT_CAUSES = ['Wrong IA attribute mapped', 'Business template issue', 'IA configuration / workflow', 'Request data entry', 'Formatting / layout', 'Review did not catch it', 'Test design gap', 'Other'];
 
@@ -26,7 +26,7 @@ export function newRunView(params) {
   const rows = draft.cases.map((c, ci) => `<tr><td><b>${esc(c.label)}</b></td>
     <td><select data-draft="cases.${ci}.variant">${(wf.variants || ['Standard']).map(v => `<option ${v === c.variant ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></td>
     ${wf.fields.map(f => `<td><input data-draft="cases.${ci}.values.${f.key}" value="${esc(c.values[f.key])}"></td>`).join('')}
-    <td><button class="btn xs" data-act="draft-del-case" data-i="${ci}">✕</button></td></tr>`).join('');
+    <td><button class="btn xs" data-act="draft-del-case" data-i="${ci}" aria-label="Remove">${ICON.x}</button></td></tr>`).join('');
   return `<div class="page-head"><h2>New test run</h2></div>
   <div class="card">
     <div class="grid2">
@@ -129,7 +129,7 @@ export function runView() {
   const stepper = run.workflow.steps.map((s, i) => {
     const st = stepState(i);
     return `<button class="stp ${st} ${i === ui.step && ui.tab === 'steps' ? 'sel' : ''}" data-act="run-step" data-i="${i}">
-      <span class="stp-n">${st === 'signed' ? '✓' : i + 1}</span><span class="stp-t">${esc(s.name)}<small>${st === 'signed' ? `Signed by ${esc(run.steps[i].signoff.name)}` : st === 'current' ? esc(s.assignee || s.role) : 'Locked'}</small></span></button>`;
+      <span class="stp-n">${st === 'signed' ? ICON.check : i + 1}</span><span class="stp-t">${esc(s.name)}<small>${st === 'signed' ? `Signed by ${esc(run.steps[i].signoff.name)}` : st === 'current' ? esc(s.assignee || s.role) : 'Locked'}</small></span></button>`;
   }).join('');
   const tabs = [['steps', 'Steps'], ['cases', `Test cases (${run.testCases.length})`], ['issues', `Issues${openIssues ? ` (${openIssues} open)` : ''}`], ['log', 'Evidence & log'], ['report', 'Report']];
   let body = '';
@@ -190,7 +190,7 @@ function stepView(i) {
   const cell = (tc, it) => {
     if (!itemApplies(it, tc)) return '<td class="c na-cell" title="Does not apply to this variant">—</td>';
     const r = st.results[tc.id]?.[it.id];
-    const btn = (v, label, cls) => `<button class="mk ${cls} ${r?.r === v ? 'on' : ''}" data-act="mark" data-tc="${tc.id}" data-it="${it.id}" data-v="${v}" ${editable ? '' : 'disabled'} title="${label}">${label === 'N/A' ? 'N/A' : label === 'Pass' ? '✓' : '✗'}</button>`;
+    const btn = (v, label, cls) => `<button class="mk ${cls} ${r?.r === v ? 'on' : ''}" data-act="mark" data-tc="${tc.id}" data-it="${it.id}" data-v="${v}" ${editable ? '' : 'disabled'} title="${label}">${label === 'N/A' ? 'N/A' : label === 'Pass' ? ICON.check : ICON.x}</button>`;
     const tip = r ? `${r.r.toUpperCase()} by ${r.by} ${fmtDate(r.at)}${r.note ? ` — ${r.note}` : ''}` : '';
     return `<td class="c cell-${r?.r || 'none'}" title="${esc(tip)}">${btn('pass', 'Pass', 'p')}${btn('fail', 'Fail', 'f')}${btn('na', 'N/A', 'n')}${r && r.by !== S.me ? '<span class="dot" title="Marked by someone else"></span>' : ''}${r?.note ? '<span class="note-i" title="' + esc(r.note) + '">✎</span>' : ''}</td>`;
   };
@@ -203,13 +203,13 @@ function stepView(i) {
 
   let sign = '';
   if (st.signoff) {
-    sign = `<div class="card signed-card"><h4>✓ Signed off</h4><p><b>${esc(st.signoff.name)}</b> · ${fmtDate(st.signoff.at)}</p><p class="small muted">${esc(st.signoff.attestation)}</p>${st.signoff.comment ? `<p>${esc(st.signoff.comment)}</p>` : ''}
+    sign = `<div class="card signed-card"><h4>Signed off</h4><p><b>${esc(st.signoff.name)}</b> · ${fmtDate(st.signoff.at)}</p><p class="small muted">${esc(st.signoff.attestation)}</p>${st.signoff.comment ? `<p>${esc(st.signoff.comment)}</p>` : ''}
       ${run.status !== 'Cancelled' ? '<button class="btn sm" data-act="reopen">Reopen this step…</button>' : ''}</div>`;
   } else if (editable) {
     const checks = signoffChecks(i);
     const ok = checks.every(c => c.ok);
     sign = `<div class="card sign-card"><h4>Sign-off</h4>
-      <ul class="checks">${checks.map(c => `<li class="${c.ok ? 'ok' : 'bad'}">${c.ok ? '✓' : '✗'} ${esc(c.text)}</li>`).join('')}</ul>
+      <ul class="checks">${checks.map(c => `<li class="${c.ok ? 'ok' : 'bad'}">${c.ok ? ICON.check : ICON.x}${esc(c.text)}</li>`).join('')}</ul>
       <button class="btn primary" data-act="sign" ${ok ? '' : 'disabled'}>Sign off this step</button>
       ${!ok ? '<span class="muted small"> Everything above must be green.</span>' : ''}</div>`;
   } else if (state === 'locked') sign = `<div class="alert">This step unlocks when step ${i} is signed off.</div>`;
