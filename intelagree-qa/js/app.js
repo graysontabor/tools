@@ -2,7 +2,7 @@
 import { S, setMe, initData, listRuns, listDefects, saveDefect, savePeople, reloadPeople, reloadWorkflows } from './state.js';
 import { FolderBackend, Store, BrowserBackend, restoreStorage, pickFolder, regrant, rememberBrowserMode, forgetStorage } from './storage.js';
 import { uid, nowIso, itemApplies } from './model.js';
-import { esc, $, toast, ask, closeModal, modal, fmtDate, fmtDay, statusBadge, badge, download, pickFiles } from './ui.js';
+import { esc, $, toast, ask, closeModal, modal, fmtDate, fmtDay, statusBadge, badge, download, pickFiles, ICON } from './ui.js';
 import { workflowsListView, workflowEditorView, openWorkflow, workflowAction, onWorkflowInput, workflowDirty } from './workflows.js';
 import { newRunView, onDraftInput, draftAction, openRun, runView, runAction, ROOT_CAUSES } from './run.js';
 import { extractFile } from './extract.js';
@@ -224,13 +224,13 @@ function peopleView() {
   return `<div class="page-head"><h2>People &amp; roles</h2><button class="btn primary" data-act="person-save">Save</button></div>
    <p class="muted">Roles are used by workflow steps. Only people holding a step's role can sign it off. Keep at least two people per role so steps can be signed independently.</p>
    <h3>Roles</h3>
-   <table class="tbl compact"><tbody>${P.roles.map((r, i) => `<tr><td><input data-person="role.${i}" value="${esc(r)}" class="wide"></td><td class="small muted">${P.people.filter(p => p.roles.includes(r)).length} people</td><td><button class="btn xs" data-act="role-del" data-i="${i}">✕</button></td></tr>`).join('')}</tbody></table>
+   <table class="tbl compact"><tbody>${P.roles.map((r, i) => `<tr><td><input data-person="role.${i}" value="${esc(r)}" class="wide"></td><td class="small muted">${P.people.filter(p => p.roles.includes(r)).length} people</td><td><button class="btn xs" data-act="role-del" data-i="${i}" aria-label="Remove">${ICON.x}</button></td></tr>`).join('')}</tbody></table>
    <button class="btn sm" data-act="role-add">+ Add role</button>
    <h3 class="mt">People</h3>
    <div class="scroll-x"><table class="tbl compact"><thead><tr><th>Name</th><th>Email</th>${P.roles.map(r => `<th class="c small">${esc(r)}</th>`).join('')}<th></th></tr></thead><tbody>
    ${P.people.map((p, i) => `<tr><td><input data-person="p.${i}.name" value="${esc(p.name)}"></td><td><input data-person="p.${i}.email" value="${esc(p.email || '')}"></td>
      ${P.roles.map(r => `<td class="c"><input type="checkbox" data-person="p.${i}.role" data-role="${esc(r)}" ${p.roles.includes(r) ? 'checked' : ''}></td>`).join('')}
-     <td><button class="btn xs" data-act="person-del" data-i="${i}">✕</button></td></tr>`).join('') || `<tr><td colspan="${P.roles.length + 3}" class="muted">No people yet.</td></tr>`}</tbody></table></div>
+     <td><button class="btn xs" data-act="person-del" data-i="${i}" aria-label="Remove">${ICON.x}</button></td></tr>`).join('') || `<tr><td colspan="${P.roles.length + 3}" class="muted">No people yet.</td></tr>`}</tbody></table></div>
    <button class="btn sm" data-act="person-add">+ Add person</button>`;
 }
 

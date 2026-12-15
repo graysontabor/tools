@@ -1,7 +1,7 @@
 // Workflow list and editor: steps, roles, checklists, fields, placeholders and rules.
 import { S, saveWorkflow, reloadWorkflows } from './state.js';
 import { blankWorkflow, newItem, newStep, capItems, GENERATORS, uid, nowIso } from './model.js';
-import { esc, toast, ask, pickFiles, fmtDay, download } from './ui.js';
+import { esc, toast, ask, pickFiles, fmtDay, download, ICON } from './ui.js';
 import { extractFile } from './extract.js';
 
 let wf = null;      // workflow being edited (a working copy)
@@ -41,7 +41,7 @@ export function workflowEditorView() {
   const steps = wf.steps.map((s, si) => `
     <div class="card step-edit">
       <div class="row between"><h4>Step ${si + 1}</h4>
-        <div class="row"><button class="btn sm" data-act="step-up" data-i="${si}" ${si === 0 ? 'disabled' : ''}>↑</button><button class="btn sm" data-act="step-down" data-i="${si}" ${si === wf.steps.length - 1 ? 'disabled' : ''}>↓</button><button class="btn sm danger" data-act="step-del" data-i="${si}">Remove step</button></div></div>
+        <div class="row"><button class="btn sm" data-act="step-up" data-i="${si}" ${si === 0 ? 'disabled' : ''} aria-label="Move up">${ICON.up}</button><button class="btn sm" data-act="step-down" data-i="${si}" ${si === wf.steps.length - 1 ? 'disabled' : ''} aria-label="Move down">${ICON.down}</button><button class="btn sm danger" data-act="step-del" data-i="${si}">Remove step</button></div></div>
       <div class="grid3">
         <label class="field">Step name ${inp(`steps.${si}.name`, s.name)}</label>
         <label class="field">Role <select data-bind="steps.${si}.role">${roleOptions(s.role)}</select></label>
@@ -54,7 +54,7 @@ export function workflowEditorView() {
         <td><select data-bind="steps.${si}.checklist.${ii}.appliesTo">${variantOpts(it.appliesTo)}</select></td>
         <td class="c"><input type="checkbox" data-bind="steps.${si}.checklist.${ii}.required" ${it.required ? 'checked' : ''}></td>
         <td class="c"><input type="checkbox" data-bind="steps.${si}.checklist.${ii}.evidence" ${it.evidence ? 'checked' : ''}></td>
-        <td class="nowrap"><button class="btn xs" data-act="item-up" data-s="${si}" data-i="${ii}" ${ii === 0 ? 'disabled' : ''}>↑</button><button class="btn xs" data-act="item-del" data-s="${si}" data-i="${ii}">✕</button></td></tr>`).join('')}
+        <td class="nowrap"><button class="btn xs" data-act="item-up" data-s="${si}" data-i="${ii}" ${ii === 0 ? 'disabled' : ''} aria-label="Move up">${ICON.up}</button><button class="btn xs" data-act="item-del" data-s="${si}" data-i="${ii}" aria-label="Remove">${ICON.x}</button></td></tr>`).join('')}
       </tbody></table>
       <div class="row"><button class="btn sm" data-act="item-add" data-s="${si}">+ Add item</button><button class="btn sm" data-act="item-cap" data-s="${si}">+ Insert CAP validation checklist</button>
         ${wf.steps.length > 1 ? `<button class="btn sm" data-act="item-copy" data-s="${si}">Copy items from another step…</button>` : ''}</div>
@@ -67,12 +67,12 @@ export function workflowEditorView() {
       <td><select data-bind="fields.${i}.generator">${GENERATORS.map(g => `<option ${g === f.generator ? 'selected' : ''}>${g}</option>`).join('')}</select></td>
       <td>${inp(`fields.${i}.options`, (f.options || []).join(' | '), 'data-type="pipelist" placeholder="value | value"')}</td>
       <td class="c"><input type="checkbox" data-bind="fields.${i}.mustAppear" ${f.mustAppear ? 'checked' : ''}></td>
-      <td><button class="btn xs" data-act="field-del" data-i="${i}">✕</button></td></tr>`).join('');
+      <td><button class="btn xs" data-act="field-del" data-i="${i}" aria-label="Remove">${ICON.x}</button></td></tr>`).join('');
 
   const phs = wf.placeholders.map((p, i) => `<tr><td>${inp(`placeholders.${i}.token`, p.token, 'class="mono wide"')}</td>
-      <td><select data-bind="placeholders.${i}.field">${fieldOpts(p.field)}</select></td><td><button class="btn xs" data-act="ph-del" data-i="${i}">✕</button></td></tr>`).join('');
+      <td><select data-bind="placeholders.${i}.field">${fieldOpts(p.field)}</select></td><td><button class="btn xs" data-act="ph-del" data-i="${i}" aria-label="Remove">${ICON.x}</button></td></tr>`).join('');
   const anchors = (wf.anchorRules || []).map((p, i) => `<tr><td>${inp(`anchorRules.${i}.anchor`, p.anchor, 'class="wide"')}</td>
-      <td><select data-bind="anchorRules.${i}.field">${fieldOpts(p.field)}</select></td><td><button class="btn xs" data-act="anchor-del" data-i="${i}">✕</button></td></tr>`).join('');
+      <td><select data-bind="anchorRules.${i}.field">${fieldOpts(p.field)}</select></td><td><button class="btn xs" data-act="anchor-del" data-i="${i}" aria-label="Remove">${ICON.x}</button></td></tr>`).join('');
 
   return `<div class="page-head"><h2>${esc(wf.name)}</h2>
     <div class="row">${dirty ? '<span class="badge warn">Unsaved changes</span>' : ''}

@@ -1,7 +1,7 @@
 /* Settings: your name, data folder, checklist templates, backup/restore. */
 import { store, mutate, userName, setUserName, replaceData, normalize, saveNow, emptyData } from '../state.js';
 import * as storage from '../storage.js';
-import { esc, uid, toast, confirmDialog, $, $$, ZONES, todayISO } from '../utils.js';
+import { esc, uid, toast, confirmDialog, $, $$, ZONES, todayISO, ICON } from '../utils.js';
 
 export function render(el) {
   const s = store.data.settings;
@@ -109,7 +109,7 @@ function templateCard(key, title) {
       <input type="text" class="inline-input" data-idx="${i}" value="${esc(it.label)}">
       ${it.key ? '<span class="small muted">auto</span>' : ''}
       <button class="btn sm ghost" data-do="up" data-idx="${i}" ${i === 0 ? 'disabled' : ''}>↑</button>
-      <button class="btn sm ghost danger" data-do="del" data-idx="${i}">✕</button>
+      <button class="btn sm ghost danger" data-do="del" data-idx="${i}" aria-label="Remove">${ICON.x}</button>
     </div>`).join('')}
   </div>`;
 }
