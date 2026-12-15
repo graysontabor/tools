@@ -1,5 +1,5 @@
 // Auto-compare engine: checks a generated agreement against the test case it was generated from
-// and, when supplied, the approved business template.
+// and, when supplied, the approved validated template.
 // Depends on global Diff (vendor/diff.min.js).
 
 export const SEVERITY = { critical: 'Critical', major: 'Major', minor: 'Minor', info: 'Info' };
@@ -111,7 +111,7 @@ export function compareAgreement({ generated, template = null, workflow, testCas
     for (const o of occurrences) o.expected = o.value ? findAll(expectedDoc, o.value).length : 0;
     for (const o of occurrences) {
       if (!IDENTITY_GENERATORS.has(fieldByKey[o.key].generator)) continue;
-      if (o.expected > 0 && o.count > o.expected) add('major', 'Value appears more often than the template expects', `${o.label} "${o.value}" prints ${o.count} times, but the business template has it in ${o.expected} place(s). It may be sitting where a different field belongs.`);
+      if (o.expected > 0 && o.count > o.expected) add('major', 'Value appears more often than the template expects', `${o.label} "${o.value}" prints ${o.count} times, but the validated template has it in ${o.expected} place(s). It may be sitting where a different field belongs.`);
     }
   }
 
@@ -129,7 +129,7 @@ export function compareAgreement({ generated, template = null, workflow, testCas
     for (let i = 0; i < tmplFooters.length; i++) {
       const tf = tmplFooters[i];
       if (!genFooters.some(g => g.includes(tf))) {
-        add('major', 'Footer', `Business template footer "${template.footers[i].replace(/\s+/g, ' ')}" does not match the generated agreement. Generated footer(s): ${generated.footers.length ? generated.footers.map(f => `"${f.replace(/\s+/g, ' ')}"`).join('; ') : 'none'}.`);
+        add('major', 'Footer', `Validated template footer "${template.footers[i].replace(/\s+/g, ' ')}" does not match the generated agreement. Generated footer(s): ${generated.footers.length ? generated.footers.map(f => `"${f.replace(/\s+/g, ' ')}"`).join('; ') : 'none'}.`);
       }
     }
   }
@@ -180,11 +180,11 @@ function alignWithTemplate({ template, generated, workflow, testCase, allTestCas
     const re = new RegExp(escRe(norm(p.token)), 'gi');
     tText = tText.replace(re, () => { found.add(i); return ` ${i} `; });
   });
-  phs.forEach((p, i) => { if (!found.has(i)) add('info', 'Template mapping', `Placeholder "${p.token}" (${fieldByKey[p.field]?.label || p.field}) was not found in the business template.`); });
+  phs.forEach((p, i) => { if (!found.has(i)) add('info', 'Template mapping', `Placeholder "${p.token}" (${fieldByKey[p.field]?.label || p.field}) was not found in the validated template.`); });
   for (const pat of workflow.leftoverPatterns || []) {
     let re; try { re = new RegExp(pat, 'g'); } catch { continue; }
     const left = new Set((tText.match(re) || []));
-    for (const l of left) add('minor', 'Template mapping', `The business template contains "${l}", which looks like a placeholder but is not mapped to a field. Add it on the workflow's Placeholders tab.`);
+    for (const l of left) add('minor', 'Template mapping', `The validated template contains "${l}", which looks like a placeholder but is not mapped to a field. Add it to the template's plan.`);
   }
 
   // Expected token stream with the source placeholder recorded for each substituted token.
@@ -203,7 +203,7 @@ function alignWithTemplate({ template, generated, workflow, testCase, allTestCas
   const act = tokenize(generated.body);
   const parts = Diff.diffArrays(exp, act, { comparator: (a, b) => a.toLowerCase() === b.toLowerCase(), timeout: 15000 });
   if (!parts) {
-    add('critical', 'Template comparison', 'The agreement is too different from the business template to compare word by word. Check that the right template and file were used.');
+    add('critical', 'Template comparison', 'The agreement is too different from the validated template to compare word by word. Check that the right template and file were used.');
     return { segments: null, expectedCounts };
   }
 
@@ -253,13 +253,13 @@ function alignWithTemplate({ template, generated, workflow, testCase, allTestCas
     const ctx = `…${joinTokens(act.slice(Math.max(0, a0 - 12), a0))} [[${printed || '(nothing)'}]] ${joinTokens(act.slice(a1, a1 + 12))}…`;
     const hit = otherValues.find(o => o.key !== r.ph.field && pf.includes(o.v)) || otherValues.find(o => !o.own && pf.includes(o.v));
     if (reported++ > 300) break;
-    if (!pf.trim()) add('critical', 'Blank value', `Where the business template has "${r.ph.token}" (${f?.label}), the agreement prints nothing.`, ctx);
-    else if (hit && hit.own) add('critical', 'Wrong attribute', `Where the business template has "${r.ph.token}" (${f?.label}), the agreement prints "${printed}", which is the ${hit.label}. The IntelAgree template probably uses the ${hit.attr || hit.label} attribute here instead of ${f?.iaAttribute || f?.label}.`, ctx);
-    else if (hit) add('critical', 'Data from another test case', `Where the business template has "${r.ph.token}" (${f?.label}), the agreement prints "${printed}" (${hit.label}).`, ctx);
-    else add('critical', 'Incorrect value', `Where the business template has "${r.ph.token}" (${f?.label}), the agreement should print "${expected}" but prints "${printed}".`, ctx);
+    if (!pf.trim()) add('critical', 'Blank value', `Where the validated template has "${r.ph.token}", the agreement prints nothing.`, ctx);
+    else if (hit && hit.own) add('critical', 'Wrong attribute', `Where the validated template has "${r.ph.token}", the agreement prints "${printed}", which is the ${hit.label}. The IntelAgree template probably uses the ${hit.attr || hit.label} attribute here instead of ${f?.iaAttribute || f?.label}.`, ctx);
+    else if (hit) add('critical', 'Data from another test case', `Where the validated template has "${r.ph.token}", the agreement prints "${printed}" (${hit.label}).`, ctx);
+    else add('critical', 'Incorrect value', `Where the validated template has "${r.ph.token}", the agreement should print "${expected}" but prints "${printed}".`, ctx);
   }
 
-  // Remaining differences are wording/structure drift from the business template.
+  // Remaining differences are wording/structure drift from the validated template.
   const inPh = (a0, a1) => phActualSpans.some(([s, e]) => a0 < e && a1 > s) || false;
   const inPhExp = (e0, e1) => ranges.some(r => e0 < r.end && e1 > r.start);
   let drift = 0;
@@ -271,11 +271,11 @@ function alignWithTemplate({ template, generated, workflow, testCase, allTestCas
     const added = joinTokens(act.slice(h.aStart, h.aEnd));
     const before = joinTokens(act.slice(Math.max(0, h.aStart - 10), h.aStart));
     const msg = removed && added ? `Template says "${trim(removed)}" but agreement says "${trim(added)}".`
-      : removed ? `Text in the business template is missing from the agreement: "${trim(removed)}".`
-        : `Agreement has text that is not in the business template: "${trim(added)}".`;
-    add('major', 'Differs from business template', msg, `…${before} ▸`);
+      : removed ? `Text in the validated template is missing from the agreement: "${trim(removed)}".`
+        : `Agreement has text that is not in the validated template: "${trim(added)}".`;
+    add('major', 'Differs from validated template', msg, `…${before} ▸`);
   }
-  if (drift > 150) add('major', 'Differs from business template', `${drift - 150} more wording differences not listed. Check that the right business template was used.`);
+  if (drift > 150) add('major', 'Differs from validated template', `${drift - 150} more wording differences not listed. Check that the right validated template was used.`);
   return { segments, expectedCounts };
 }
 

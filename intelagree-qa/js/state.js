@@ -1,11 +1,10 @@
 // Shared app state and persistence helpers.
-import { PATHS, seedWorkflow, defaultPeople, nowIso } from './model.js';
-import { ls } from './ui.js';
+import { PATHS, nowIso, starterScript } from './model.js';
+import { ls, safeName } from './ui.js';
 
 export const S = {
   store: null,
-  people: defaultPeople(),
-  workflows: [],
+  people: { people: [] },
   me: ls.get('iaqa.me') || '',
 };
 
@@ -13,53 +12,36 @@ export function setMe(name) { S.me = name; ls.set('iaqa.me', name); }
 
 export async function initData() {
   const st = S.store;
-  let settings = await st.readJSON(PATHS.settings);
-  if (!settings) { settings = { app: 'IntelAgree Template QA', createdAt: nowIso(), dataVersion: 1 }; await st.writeJSON(PATHS.settings, settings); }
-  let people = await st.readJSON(PATHS.people);
-  if (!people) { people = defaultPeople(); await st.writeJSON(PATHS.people, people); }
-  S.people = people;
-  S.workflows = await st.listJSON(PATHS.workflowsDir);
-  if (!S.workflows.length) {
-    const wf = seedWorkflow();
-    await saveWorkflow(wf);
+  const settings = await st.readJSON(PATHS.settings);
+  if (!settings) await st.writeJSON(PATHS.settings, { app: 'IntelAgree Template QA', createdAt: nowIso(), dataVersion: 2 });
+  S.people = (await st.readJSON(PATHS.people)) || { people: [] };
+  if (!settings || settings.dataVersion !== 2) {
+    // First use of this version: add the LEAD starter script once.
+    if (!(await st.listJSON(PATHS.scriptsDir)).length) await save('scripts', starterScript(S.me));
+    if (settings) await st.writeJSON(PATHS.settings, { ...settings, dataVersion: 2 });
   }
-  S.workflows.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export async function saveWorkflow(wf) {
-  wf.updatedAt = nowIso();
-  wf._savedBy = S.me;
-  await S.store.saveRecord(`${PATHS.workflowsDir}/${wf.id}.json`, wf);
-  const i = S.workflows.findIndex(w => w.id === wf.id);
-  if (i >= 0) S.workflows[i] = wf; else S.workflows.push(wf);
-  return wf;
-}
-export async function reloadWorkflows() { S.workflows = (await S.store.listJSON(PATHS.workflowsDir)).sort((a, b) => a.name.localeCompare(b.name)); }
+const DIRS = { templates: PATHS.templatesDir, scripts: PATHS.scriptsDir, tests: PATHS.testsDir, issues: PATHS.issuesDir };
+const newestFirst = (a, b) => (b.createdAt || '').localeCompare(a.createdAt || '');
 
-export async function savePeople() {
+export const list = async kind => (await S.store.listJSON(DIRS[kind])).sort(newestFirst);
+export const load = (kind, id) => S.store.readJSON(`${DIRS[kind]}/${id}.json`);
+export function save(kind, rec) {
+  rec._savedBy = S.me;
+  return S.store.saveRecord(`${DIRS[kind]}/${rec.id}.json`, rec);
+}
+
+export async function saveFile(kind, id, name, blob) {
+  const path = `${PATHS.files(kind, id)}/${Date.now().toString(36)}-${safeName(name)}`;
+  await S.store.writeFile(path, blob);
+  return { name, path, by: S.me, at: nowIso() };
+}
+
+export async function addPerson(name) {
+  S.people = (await S.store.readJSON(PATHS.people)) || { people: [] };
+  if (!S.people.people.some(p => p.name === name)) S.people.people.push({ name, roles: [] });
   S.people._savedBy = S.me;
   await S.store.saveRecord(PATHS.people, S.people);
 }
-export async function reloadPeople() { S.people = (await S.store.readJSON(PATHS.people)) || defaultPeople(); }
-
-export async function listRuns() {
-  const runs = await S.store.listJSON(PATHS.runsDir);
-  return runs.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-}
-export const loadRun = id => S.store.readJSON(`${PATHS.runsDir}/${id}.json`);
-export async function saveRun(run) {
-  run._savedBy = S.me;
-  return S.store.saveRecord(`${PATHS.runsDir}/${run.id}.json`, run);
-}
-export function log(run, action) { run.log.push({ at: nowIso(), by: S.me, action }); }
-
-export const listDefects = () => S.store.listJSON(PATHS.defectsDir);
-export const saveDefect = d => S.store.writeJSON(`${PATHS.defectsDir}/${d.id}.json`, d);
-
-export async function saveEvidence(runId, name, blob) {
-  const path = `${PATHS.evidenceDir(runId)}/${name}`;
-  await S.store.writeFile(path, blob);
-  return path;
-}
-
-export function personRoles(name) { return S.people.people.find(p => p.name === name)?.roles || []; }
+export const peopleNames = () => S.people.people.map(p => p.name).filter(Boolean).sort();

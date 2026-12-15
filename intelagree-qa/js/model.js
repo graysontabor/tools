@@ -1,150 +1,95 @@
-// Data model, defaults and the seed workflow built from the LEAD Fee Reduction CAP.
+// Data model: validated templates (part 1), testing scripts and the tests people do of them (part 2).
 
 export const uid = (p = '') => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 export const nowIso = () => new Date().toISOString();
 
+// Folders from the old version (config/workflows, runs, evidence, defects) are left untouched.
 export const PATHS = {
   settings: 'config/settings.json',
   people: 'config/people.json',
-  workflowsDir: 'config/workflows',
-  runsDir: 'runs',
-  defectsDir: 'defects',
-  evidenceDir: runId => `evidence/${runId}`,
+  templatesDir: 'templates',
+  scriptsDir: 'scripts',
+  testsDir: 'tests',
+  issuesDir: 'issues',
+  files: (kind, id) => `files/${kind}/${id}`,
 };
 
-export const DEFAULT_ROLES = [
-  'Template builder (IA config)',
-  'Requester (submits in IA)',
-  'Daily reviewer / contract generation',
-  'Final approver / leadership',
-];
+export const ROOT_CAUSES = ['Wrong IA attribute mapped', 'Business template issue', 'IA configuration / workflow', 'Request data entry', 'Formatting / layout', 'Review did not catch it', 'Test design gap', 'Other'];
 
-// Field generator kinds used by the test-case generator.
-export const GENERATORS = ['aco', 'party', 'tin', 'address', 'person', 'title', 'list', 'date', 'year', 'text'];
+// Words that usually mark a spot in a rough draft that should become an IntelAgree attribute.
+export const DEFAULT_KEYWORDS = ['ACO Name', 'Participant Name', 'Legal Entity Name', 'Legal Business Name', 'Provider Name', 'TIN', 'Tax Identification Number', 'NPI', 'Effective Date', 'Performance Year', 'Notice Address', 'Signer', 'Signatory'];
 
-export const DEFAULT_FIELDS = [
-  { key: 'acoName', label: 'ACO legal business name', iaAttribute: '$Legal Entity Name', generator: 'aco', mustAppear: true },
-  { key: 'partyName', label: 'Participant / Preferred Provider legal business name', iaAttribute: '$party name', generator: 'party', mustAppear: true },
-  { key: 'tin', label: 'TIN', iaAttribute: '$TIN', generator: 'tin', mustAppear: true },
-  { key: 'noticeAddress', label: 'TIN address for notifications', iaAttribute: '$Notice Address', generator: 'address', mustAppear: true },
-  { key: 'cmsModel', label: 'CMS model', iaAttribute: '$CMS Model', generator: 'list', options: ['LEAD'], mustAppear: true },
-  { key: 'perfYear', label: 'Performance year', iaAttribute: '$Performance Year', generator: 'year', options: ['2027'], mustAppear: true },
-  { key: 'effectiveDate', label: 'Agreement effective date (as it should print)', iaAttribute: '$Effective Date', generator: 'date', options: ['January 1, 2027'], mustAppear: true },
-  { key: 'acoSigner', label: 'ACO signer name', iaAttribute: '$ACO Signer', generator: 'person', mustAppear: true },
-  { key: 'acoSignerTitle', label: 'ACO signer title', iaAttribute: '$ACO Signer Title', generator: 'title', mustAppear: false },
-  { key: 'partySigner', label: 'Participant signer name', iaAttribute: '$Party Signer', generator: 'person', mustAppear: true },
-  { key: 'partySignerTitle', label: 'Participant signer title', iaAttribute: '$Party Signer Title', generator: 'title', mustAppear: false },
-];
-
-// CAP section 1: Contract Template Validation Checklist.
-export const CAP_CHECKLIST = [
-  'Correct ACO legal business name ($Legal Entity Name) in every location',
-  'Correct Participant/Preferred Provider legal business name ($party name) in every location',
-  'TIN address for notifications is correct',
-  'Correct TIN',
-  'Correct CMS model',
-  'Correct performance year',
-  'Correct mapping of all population fields (every attribute pulls the right source field)',
-  'Correct agreement effective date',
-  'Correct signature blocks and signing parties',
-  'Test-generated agreement compared against IntelAgree request and contracting board',
-  'Correct template is being used',
-  'No additional blank pages or widows/orphans (hanging lines from one page to another)',
-  'Correct footer',
-  'Agreement name includes "Non-standard" when non-standard terms are applied',
-];
-
-const item = (text, extra = {}) => ({ id: uid('i'), text, required: true, evidence: false, appliesTo: 'all', ...extra });
-
-export function capItems() {
-  return CAP_CHECKLIST.map(t => item(t, t.startsWith('Agreement name includes') ? { appliesTo: 'Non-standard' } : {}));
+export function newTemplate({ name, version, by }) {
+  return { id: uid('tpl'), name, version, status: 'Draft', keywords: [...DEFAULT_KEYWORDS], draft: null, plan: [], attributed: null, check: null, validated: null, createdBy: by, createdAt: nowIso() };
 }
 
-export function seedWorkflow() {
+// Every attribute the plan says the template should contain, in first-seen order.
+export const planAttributes = tpl => [...new Set(tpl.plan.filter(c => c.decision === 'attr' && c.attribute).map(c => c.attribute.trim()))];
+
+export const newCheck = (text = '', kind = 'action') => ({ id: uid('c'), text, kind });
+export const newScriptStep = (title = '') => ({ id: uid('s'), title, instructions: '', who: '', checks: [newCheck()], askAgreement: false });
+
+// The LEAD Fee Reduction CAP workflow from the earlier version, as a ready-made script.
+export function starterScript(by = '') {
+  const capItems = ['Correct ACO legal business name in every location', 'Correct Participant / Preferred Provider legal business name in every location', 'TIN address for notifications is correct', 'Correct TIN', 'Correct CMS model', 'Correct performance year', 'Every attribute pulls the right source field', 'Correct agreement effective date', 'Correct signature blocks and signing parties', 'Agreement matches the IntelAgree request and the contracting board', 'No extra blank pages, and no lines hanging from one page to the next', 'Correct footer', 'Agreement name includes "Non-standard" when non-standard terms are applied'];
+  const step = (title, instructions, checks, extra = {}) => ({ ...newScriptStep(title), instructions, checks: checks.map(([t, k]) => newCheck(t, k)), ...extra });
   return {
-    id: uid('wf'),
-    name: 'LEAD Fee Reduction Agreement',
-    description: 'Standard and non-standard LEAD Fee Reduction Agreements generated in IntelAgree.',
-    variants: ['Standard', 'Non-standard'],
-    fields: structuredClone(DEFAULT_FIELDS),
-    // Tokens as they appear in the BUSINESS template file (Word/PDF), mapped to a field.
-    placeholders: DEFAULT_FIELDS.map(f => ({ token: f.iaAttribute, field: f.key })),
-    expectedFooter: '',
-    // Optional checks that work without a business template: label text that must be followed by a field.
-    anchorRules: [],
-    nonStandardKeyword: 'Non-standard',
-    leftoverPatterns: ['\\$[A-Za-z][A-Za-z_]{2,}', '\\{\\{[^}]*\\}\\}', '\\[\\[[^\\]]*\\]\\]', '«[^»]*»', 'Error! Reference source not found', 'Error! Bookmark not defined'],
-    rules: { minTestCases: 4, minAcos: 2, requireDistinctSigners: true, requireAutoCompare: true },
+    id: uid('scr'), name: 'LEAD Fee Reduction Agreement test', templateId: '',
+    intro: 'Test the LEAD Fee Reduction Agreement template from request to approval, the way a real agreement is produced.',
+    testValues: {},
     steps: [
-      {
-        id: uid('s'), name: 'Template build & self-test', role: DEFAULT_ROLES[0], assignee: '',
-        instructions: 'Build or revise the template in IntelAgree. Map every attribute against the business template. Record the template version below.',
-        autoCompare: false,
-        checklist: [
-          item('Template built from the latest approved business template (version recorded)'),
-          item('Every variable is mapped to the correct IntelAgree attribute (ACO attributes vs Party attributes checked one by one)'),
-          item('Attribute mapping sheet saved to evidence', { evidence: true }),
-          item('Standard and non-standard versions built where applicable'),
-        ],
-      },
-      {
-        id: uid('s'), name: 'Request in IntelAgree', role: DEFAULT_ROLES[1], assignee: '',
-        instructions: 'Submit one IntelAgree request for EACH test case, using exactly the values from the Test cases tab. Use the real production request workflow, not a template preview.',
-        autoCompare: false,
-        checklist: [
-          item('Request submitted through the production request workflow (not a preview)'),
-          item('Request values match the test case and the contracting board entry'),
-          item('Correct template / variant selected on the request'),
-        ],
-      },
-      {
-        id: uid('s'), name: 'Daily review & contract generation', role: DEFAULT_ROLES[2], assignee: '',
-        instructions: 'Run the standard daily review and generate the agreement, as you would for a real one. Upload each generated .docx to the auto-compare, then read the agreement and confirm every item.',
-        autoCompare: true,
-        checklist: capItems(),
-      },
-      {
-        id: uid('s'), name: 'Final validation & approval', role: DEFAULT_ROLES[3], assignee: '',
-        instructions: 'Independently validate each generated agreement. Your approval confirms you completed the review and the document is accurate and ready.',
-        autoCompare: true,
-        checklist: capItems(),
-      },
+      step('Check the template build', 'Open the template in IntelAgree and compare it with the validated template.', [['The IntelAgree template uses the validated template version', 'action'], ['Every attribute is mapped to the right IntelAgree field (ACO fields vs Participant fields checked one by one)', 'element']]),
+      step('Submit a test request', 'Submit one IntelAgree request using exactly the test values shown on this page. Use the real request workflow, not a template preview.', [['Request submitted through the normal request workflow', 'action'], ['Request values match the test values', 'action'], ['Correct template selected on the request', 'action']]),
+      step('Generate and review the agreement', 'Run the normal daily review and generate the agreement. Upload the generated Word file below, then read it and answer each item.', capItems.map(t => [t, 'element']), { askAgreement: true }),
+      step('Final check and approval', 'Read the generated agreement once more on your own. Your sign-off confirms it is accurate and ready.', capItems.map(t => [t, 'element'])),
     ],
-    createdAt: nowIso(),
-    updatedAt: nowIso(),
+    createdBy: by, createdAt: nowIso(), updatedAt: nowIso(),
   };
 }
 
-export function blankWorkflow() {
-  const wf = seedWorkflow();
-  wf.id = uid('wf');
-  wf.name = 'New workflow';
-  wf.description = '';
-  wf.steps = [{ id: uid('s'), name: 'Step 1', role: DEFAULT_ROLES[0], assignee: '', instructions: '', autoCompare: false, checklist: [] }];
-  return wf;
-}
-
-export function newItem(text = '') { return item(text); }
-export function newStep(n) { return { id: uid('s'), name: `Step ${n}`, role: DEFAULT_ROLES[0], assignee: '', instructions: '', autoCompare: false, checklist: [] }; }
-
-export function defaultPeople() {
-  return { roles: [...DEFAULT_ROLES], people: [] };
-}
-
-// A run freezes a copy of the workflow so later edits never rewrite history.
-export function newRun({ workflow, templateName, templateVersion, by, testCases }) {
+export function newTest({ script, template, assignee, by }) {
   return {
-    id: uid('run'),
-    workflowId: workflow.id,
-    workflow: structuredClone(workflow),
-    templateName, templateVersion,
-    status: 'In progress',
+    id: uid('tst'), scriptId: script.id,
+    script: structuredClone(script), // frozen: later edits to the script never change this test
+    template: template ? { id: template.id, name: template.name, version: template.version } : null,
+    assignee: assignee || '', status: 'Not started', stepIdx: 0,
+    answers: {}, notes: {}, files: {}, agreements: {}, stepsDone: {}, signoff: null,
     createdBy: by, createdAt: nowIso(),
-    testCases,
-    steps: workflow.steps.map(s => ({ stepId: s.id, results: {}, autoChecks: [], evidence: [], signoff: null, override: null })),
-    issues: [],
-    log: [{ at: nowIso(), by, action: `Run created for "${templateName}" (${templateVersion || 'no version'}) from workflow "${workflow.name}"` }],
   };
 }
 
-export function itemApplies(item, tc) { return !item.appliesTo || item.appliesTo === 'all' || item.appliesTo === tc.variant; }
+// Who the current step is waiting on ('' means anyone).
+export function waitingOn(test) {
+  if (test.signoff) return null;
+  const step = test.script.steps[Math.min(test.stepIdx, test.script.steps.length - 1)];
+  return step?.who || test.assignee || '';
+}
+
+export const stepAnswered = (test, step) => step.checks.every(c => test.answers[c.id]);
+
+// Guess what kind of made-up value an attribute needs, from its name.
+export function guessGenerator(attr) {
+  const a = attr.toLowerCase();
+  if (/title/.test(a)) return { generator: 'title' };
+  if (/signer|signatory|\bby\b|contact|person/.test(a)) return { generator: 'person' };
+  if (/party|participant|provider|practice/.test(a)) return { generator: 'party' };
+  if (/aco|legal entity|entity name/.test(a)) return { generator: 'aco' };
+  if (/\btin\b|tax/.test(a)) return { generator: 'tin' };
+  if (/address/.test(a)) return { generator: 'address' };
+  if (/year/.test(a)) return { generator: 'year', options: ['2027'] };
+  if (/date/.test(a)) return { generator: 'date', options: ['January 1, 2027'] };
+  if (/model/.test(a)) return { generator: 'list', options: ['LEAD'] };
+  return { generator: 'text' };
+}
+
+// Builds the settings the auto-compare engine expects from a validated template's attributes.
+export function compareProfile(attrs, templateName = '') {
+  const fields = attrs.map(a => ({ key: a, label: a, iaAttribute: a, mustAppear: true, ...guessGenerator(a) }));
+  return {
+    fields,
+    placeholders: attrs.map(a => ({ token: a, field: a })),
+    expectedFooter: '', anchorRules: [], nonStandardKeyword: 'Non-standard',
+    variant: /non[-\s]?standard/i.test(templateName) ? 'Non-standard' : 'Standard',
+    leftoverPatterns: ['\\$[A-Za-z][A-Za-z_]{2,}', '\\{\\{[^}]*\\}\\}', '\\[\\[[^\\]]*\\]\\]', '«[^»]*»', 'Error! Reference source not found', 'Error! Bookmark not defined'],
+  };
+}
