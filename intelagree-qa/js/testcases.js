@@ -1,6 +1,6 @@
 // Test-case generator. Every value is fictional and deliberately distinct, so a value that lands
 // in the wrong place (e.g. the party name where the ACO name belongs) can be detected automatically.
-import { uid } from './model.js';
+import { guessGenerator } from './model.js';
 
 const ACO_NAMES = ['Aurora Valley Test ACO, LLC', 'Birchline Test ACO, LLC', 'Cobalt Ridge Test ACO, Inc.', 'Driftwood Test ACO, LLC', 'Evergale Test ACO, LLC', 'Foxhollow Test ACO, LLC', 'Granite Bay Test ACO, LLC', 'Harborlight Test ACO, Inc.'];
 const PARTY_NAMES = ['Quillan Test Medical Group, P.C.', 'Rosemere Test Family Practice, PLLC', 'Sablewood Test Clinic, P.A.', 'Tamarind Test Cardiology Associates, LLC', 'Umberly Test Pediatrics, P.C.', 'Vantorre Test Orthopedics, PLLC', 'Wexcombe Test Health Partners, LLC', 'Yarrowby Test Internal Medicine, P.C.', 'Zellmore Test Oncology Group, P.A.', 'Ashgrove Test Primary Care, PLLC', 'Brackenridge Test Surgical Associates, LLC', 'Cindervale Test Neurology, P.C.'];
@@ -27,60 +27,16 @@ function valueFor(field, ctx) {
   }
 }
 
-// Builds `count` cases across `acos` distinct ACOs, covering every ACO x variant pair first.
-export function generateTestCases(workflow, { count, acos }) {
-  const variants = workflow.variants?.length ? workflow.variants : ['Standard'];
-  const combos = [];
-  for (let a = 0; a < acos; a++) for (const v of variants) combos.push([a, v]);
-  const cases = [];
-  let personIdx = 0, titleIdx = 0;
-  for (let i = 0; i < count; i++) {
-    const [acoIdx, variant] = combos[i % combos.length];
-    const values = {};
-    for (const f of workflow.fields) {
-      values[f.key] = valueFor(f, { caseIdx: i, acoIdx, personIdx, titleIdx });
-      if (f.generator === 'person') personIdx++;
-      if (f.generator === 'title') titleIdx++;
-    }
-    cases.push({ id: uid('tc'), label: `TC${i + 1}`, variant, values, notes: '' });
+// One set of made-up values for a script, keyed by attribute name. Each value is distinct,
+// so a value that prints in the wrong place can be spotted.
+export function makeTestValues(attrs, seed = 0) {
+  const ctx = { caseIdx: seed, acoIdx: seed, personIdx: seed * 3, titleIdx: seed * 3 };
+  const out = {};
+  for (const a of attrs) {
+    const f = { label: a, ...guessGenerator(a) };
+    out[a] = valueFor(f, ctx);
+    if (f.generator === 'person') ctx.personIdx++;
+    if (f.generator === 'title') ctx.titleIdx++;
   }
-  return cases;
-}
-
-// Warnings that make a test set weak or would let a mix-up go undetected.
-export function validateTestCases(workflow, cases) {
-  const warn = [];
-  const r = workflow.rules || {};
-  if (r.minTestCases && cases.length < r.minTestCases) warn.push(`Only ${cases.length} test case(s); this workflow requires at least ${r.minTestCases}.`);
-  const acoField = workflow.fields.find(f => f.generator === 'aco');
-  if (acoField) {
-    const n = new Set(cases.map(c => c.values[acoField.key])).size;
-    if (r.minAcos && n < r.minAcos) warn.push(`Only ${n} distinct ACO(s); this workflow requires at least ${r.minAcos}.`);
-  }
-  for (const v of workflow.variants || []) if (!cases.some(c => c.variant === v)) warn.push(`No test case covers the "${v}" variant.`);
-  for (const c of cases) {
-    const entries = workflow.fields.map(f => [f, (c.values[f.key] || '').trim()]).filter(([, v]) => v);
-    for (const [f, v] of entries) for (const [g, w] of entries) {
-      if (f === g) continue;
-      if (v === w) { if (f.key < g.key) warn.push(`${c.label}: "${f.label}" and "${g.label}" have the same value. A swap between them could not be detected.`); }
-      else if (v.length >= 4 && w.includes(v) && f.generator !== 'list' && f.generator !== 'year') warn.push(`${c.label}: "${f.label}" value is contained in "${g.label}". Use clearly different values.`);
-    }
-    for (const f of workflow.fields) if (f.mustAppear && !(c.values[f.key] || '').trim()) warn.push(`${c.label}: "${f.label}" is blank.`);
-  }
-  const names = workflow.fields.filter(f => f.generator === 'aco' || f.generator === 'party').map(f => f.key);
-  const seen = new Map();
-  for (const c of cases) for (const k of names) {
-    const v = c.values[k]; if (!v) continue;
-    const other = seen.get(v);
-    if (other && other.k !== k) warn.push(`"${v}" is used as both an ACO and a Participant name across test cases.`);
-    seen.set(v, { k });
-  }
-  return [...new Set(warn)];
-}
-
-export function testCasesToCsv(workflow, cases) {
-  const cols = ['Test case', 'Variant', ...workflow.fields.map(f => `${f.label}${f.iaAttribute ? ` [${f.iaAttribute}]` : ''}`)];
-  const q = s => `"${String(s ?? '').replace(/"/g, '""')}"`;
-  const rows = cases.map(c => [c.label, c.variant, ...workflow.fields.map(f => c.values[f.key])]);
-  return [cols, ...rows].map(r => r.map(q).join(',')).join('\r\n');
+  return out;
 }
