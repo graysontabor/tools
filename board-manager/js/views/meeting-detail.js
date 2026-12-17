@@ -537,9 +537,25 @@ function addInvitee(m, save) {
   });
 }
 
+/**
+ * Where this company's decks and minutes go: its own linked folder, or Meetings/<company> in the data folder.
+ * Runs first in a click so the browser still allows the permission prompt / folder picker.
+ */
+async function docsTarget(co, m) {
+  if (!co.docsFolder || storage.isDemo()) return { root: undefined, parts: ['Meetings', co.name, m.date] };
+  let h = await storage.getCompanyFolder(co.id);
+  if (h && !(await storage.hasPermission(h, true).catch(() => false))) h = null;
+  if (!h) {
+    toast(`Choose the synced “${co.docsFolder.name}” folder for ${co.name} decks and minutes`);
+    h = await storage.linkCompanyFolder(co.id);
+  }
+  return { root: h, parts: [m.date] };
+}
+
 async function generateDeck(m, save) {
   const co = company(m.companyId);
   try {
+    const target = await docsTarget(co, m);
     toast('Creating deck…');
     const tpl = await storage.readTemplate(co.templates?.deck);
     let blob, how;
@@ -551,23 +567,24 @@ async function generateDeck(m, save) {
       blob = await buildDeck(m);
       how = 'built-in';
     }
-    const path = await storage.saveDocument(['Meetings', co.name, m.date], deckFileName(m), blob);
+    const path = await storage.saveDocument(target.parts, deckFileName(m), blob, target.root);
     save(mm => { mm.deckFile = path || deckFileName(m) + ' (downloaded)'; mm.deckMadeFrom = how; tick(mm, 'prep', 'deck'); });
     toast(path ? `Saved to ${path}` : 'Deck downloaded');
-  } catch (e) { console.error(e); toast('Could not create deck: ' + e.message, 'error'); }
+  } catch (e) { if (e.name !== 'AbortError') { console.error(e); toast('Could not create deck: ' + e.message, 'error'); } }
 }
 
 async function generateMinutes(m, save) {
   const co = company(m.companyId);
   try {
+    const target = await docsTarget(co, m);
     toast('Creating minutes…');
     let tpl = await storage.readTemplate(co.templates?.minutes);
     if (!tpl) tpl = await (await fetch('lib/minutes-base.docx')).arrayBuffer();
     const blob = await buildMinutes(m, tpl);
-    const path = await storage.saveDocument(['Meetings', co.name, m.date], minutesFileName(m), blob);
+    const path = await storage.saveDocument(target.parts, minutesFileName(m), blob, target.root);
     save(mm => { mm.minutes.draftedOn = todayISO(); mm.minutes.file = path || minutesFileName(m) + ' (downloaded)'; tick(mm, 'followup', 'minutes'); });
     toast(path ? `Saved to ${path}` : 'Minutes downloaded');
-  } catch (e) { console.error(e); toast('Could not create minutes: ' + e.message, 'error'); }
+  } catch (e) { if (e.name !== 'AbortError') { console.error(e); toast('Could not create minutes: ' + e.message, 'error'); } }
 }
 
 /* =================== Cards added for templates and roles =================== */
@@ -578,7 +595,7 @@ function deckCard(m) {
   return `<div class="card" style="margin-top:16px">
     <div class="card-head"><h3>Slide deck</h3>${m.deckLink ? '<span class="pill green">On SharePoint</span>' : ''}</div>
     ${t ? `<p class="small muted">Copies <b>${esc(t.original || t.name)}</b> (${esc(co.name)}'s deck template), changes the title-slide date to
-        <b>${esc(meetingDateLong(m))}</b>, and saves it as <i>${esc(deckFileName(m))}</i> under <i>Meetings / ${esc(co.name)} / ${esc(m.date)}</i>.</p>
+        <b>${esc(meetingDateLong(m))}</b>, and saves it as <i>${esc(deckFileName(m))}</i> under <i>${co.docsFolder ? esc(co.docsFolder.name) : `Meetings / ${esc(co.name)}`} / ${esc(m.date)}</i>.</p>
       <label class="small"><input type="checkbox" data-scope="meeting" data-f="deckHighlight" ${m.deckHighlight !== false ? 'checked' : ''}>
         Highlight all slide text yellow so the President knows what to update</label>`
     : `<p class="small muted">No deck template for ${esc(co?.name)} yet. Choose last quarter's final deck and the framework deck will be a copy of it

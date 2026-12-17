@@ -12,7 +12,7 @@ It's plain HTML, CSS and JavaScript. There's no build step, no server and no dat
 |---|---|
 | The app's code (this repo) | GitHub Pages |
 | **All board data** (members, TINs, meetings) | One file, `board-data.json`, in a folder **you** choose |
-| Generated decks and minutes | `Meetings/<Company>/<date>/` inside that same folder |
+| Generated decks and minutes | `Meetings/<Company>/<date>/` inside that same folder, or `<date>/` inside a company's own folder if you set one |
 | Each company's deck and minutes templates | `Templates/<Company>/` inside that same folder |
 | Uploaded documents | `Documents/Board Members/<name>/` and `Documents/Companies/<name>/` |
 | Daily backups | `backups/` inside that same folder |
@@ -54,6 +54,11 @@ The first time, the app creates `board-data.json` in the folder.
 **Coworkers** do steps 2 and 3 on their own computers, using the same SharePoint folder and the same app URL.
 
 Each time you reopen the app, click **Reconnect**. For security, the browser asks for permission again each session.
+
+### Using more than one SharePoint location
+
+- **A company's decks and minutes in their own folder.** On the company's page, under *Decks and minutes folder*, click **Use a different folder…** and pick that ACO's synced SharePoint folder. New decks and minutes for that company go there, in a sub-folder per meeting date. Everyone sees which folder was chosen; each coworker is asked to pick their own synced copy of it the first time they create a deck or minutes. **Go back to the data folder** undoes it (files already saved stay where they are).
+- **Separate data folders for separate teams.** A team can keep its own `board-data.json` in its own SharePoint folder. Use **Settings → Switch folder…** to open another one. Folders you've opened before are listed on the start screen and in Settings, so switching is one click.
 
 ### Working at the same time as a coworker
 

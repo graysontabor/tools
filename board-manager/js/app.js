@@ -88,8 +88,10 @@ async function reloadFromDisk() {
 }
 
 /* ---------- Pick up coworkers' changes automatically ---------- */
+let polling = null;
 function startPolling() {
-  setInterval(async () => {
+  if (polling) return;
+  polling = setInterval(async () => {
     if (storage.isDemo() || hasUnsaved() || document.hidden) return;
     try {
       const remote = await storage.remoteInfo();
@@ -131,8 +133,10 @@ function openDemo() {
 
 /* ---------- Welcome / connect screen ---------- */
 async function showWelcome() {
-  const remembered = await storage.getRememberedFolder();
   const supported = storage.isSupported();
+  const recent = supported ? await storage.getRecentFolders() : [];
+  const remembered = recent[0] || (supported ? await storage.getRememberedFolder() : null);
+  const others = recent.slice(1);
   $('#app').innerHTML = `
     <div class="welcome">
       <h1>Board Manager</h1>
@@ -142,13 +146,16 @@ async function showWelcome() {
           <label class="field"><span>Your name (shown to coworkers when you save)</span>
             <input type="text" id="w-name" value="${esc(userName())}" placeholder="e.g. Jordan Lee"></label>
           ${remembered ? `<button class="btn primary" id="w-reconnect">Reconnect to “${esc(remembered.name)}”</button>` : ''}
-          <button class="btn ${remembered ? '' : 'primary'}" id="w-pick">Choose data folder…</button>
+          ${others.map((h, i) => `<button class="btn" data-recent="${i}">Open “${esc(h.name)}”</button>`).join('')}
+          <button class="btn ${remembered ? '' : 'primary'}" id="w-pick">${remembered ? 'Choose another data folder…' : 'Choose data folder…'}</button>
           <div class="small muted">
             <b>Where should the folder be?</b>
             <ol>
               <li>For just you: any folder on your computer.</li>
               <li>To share with coworkers: a SharePoint or OneDrive folder that is synced to your computer
                 (in SharePoint, click <i>Sync</i> or <i>Add shortcut to My files</i>). Each coworker syncs the same folder and picks it here.</li>
+              <li>Teams that keep their ACO data in different SharePoint sites each use their own folder.
+                Folders you've opened before are listed above, so you can switch between them.</li>
             </ol>
             The app saves a single file, <code>board-data.json</code>, plus daily backups, decks and minutes into that folder.
             Board data never goes to GitHub.
@@ -164,11 +171,13 @@ async function showWelcome() {
   const saveName = () => { const n = $('#w-name')?.value.trim(); if (n) setUserName(n); return n; };
   $('#w-demo').onclick = openDemo;
   if (!supported) return;
-  if (remembered) $('#w-reconnect').onclick = async () => {
+  const reconnect = async h => {
     if (!saveName()) return toast('Please enter your name first', 'error');
-    if (await storage.hasPermission(remembered, true)) openFolder(remembered).catch(fail);
-    else toast('Permission was not granted', 'error');
+    if (await storage.hasPermission(h, true).catch(() => false)) openFolder(h).catch(fail);
+    else toast('Permission was not granted, or the folder is no longer available', 'error');
   };
+  if (remembered) $('#w-reconnect').onclick = () => reconnect(remembered);
+  $$('[data-recent]').forEach(b => b.onclick = () => reconnect(others[b.dataset.recent]));
   $('#w-pick').onclick = async () => {
     if (!saveName()) return toast('Please enter your name first', 'error');
     try { openFolder(await storage.pickFolder()).catch(fail); }
@@ -199,6 +208,6 @@ async function boot() {
 }
 
 /* Exposed for the Settings page */
-export const appActions = { reloadFromDisk, renderStatus };
+export const appActions = { reloadFromDisk, renderStatus, openFolder };
 
 boot();

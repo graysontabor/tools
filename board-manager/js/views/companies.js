@@ -1,7 +1,7 @@
 /* Companies: list, current board roster, board history, meetings. */
 import { listName as listNameOf } from '../state.js';
 import { store, mutate, company, currentSeats, pastSeats, person, personName, attendance, sortedMeetings, meetingTitle,
-  upcomingMeetings, deleteCompany, SEAT_TITLES, STAGES } from '../state.js';
+  upcomingMeetings, deleteCompany, SEAT_TITLES, STAGES, userName } from '../state.js';
 import { esc, uid, modal, confirmDialog, toast, formData, fmtDateShort, todayISO, $, $$, ZONES } from '../utils.js';
 import * as storage from '../storage.js';
 import { personForm, readPersonForm } from './people.js';
@@ -78,6 +78,7 @@ export function renderDetail(el, id) {
     </div>
 
     ${templatesCard(c)}
+    ${docsFolderCard(c)}
 
     <div class="tabs">
       <button class="tab ${tab === 'board' ? 'active' : ''}" data-tab="board">Current board</button>
@@ -144,6 +145,7 @@ export function renderDetail(el, id) {
     }
   };
   $$('[data-template]', el).forEach(b => b.onclick = () => uploadTemplate(c, b.dataset.template));
+  bindDocsFolder(el, c);
   bindDocuments(el);
   const add = $('#add-seat', el);
   if (add) add.onclick = () => editSeat({ companyId: id });
@@ -253,6 +255,46 @@ function templatesCard(c) {
       </div>
     </div>
   </div>`;
+}
+
+/* ---------- Where this company's decks and minutes are saved ---------- */
+
+function docsFolderCard(c) {
+  const f = c.docsFolder;
+  return `<div class="card" style="margin-bottom:16px">
+    <div class="card-head"><h3>Decks and minutes folder</h3>
+      ${f ? `<span class="pill green">Own folder</span>` : `<span class="pill gray">Data folder</span>`}</div>
+    ${f ? `<p class="small">New decks and minutes for ${esc(c.name)} are saved to the SharePoint folder <b>${esc(f.name)}</b>
+        (set by ${esc(f.setBy || 'a coworker')}${f.setOn ? ` on ${fmtDateShort(f.setOn)}` : ''}), in a sub-folder for each meeting date.</p>
+      <p class="small muted" id="docs-local">Checking this computer…</p>`
+    : `<p class="small muted">New decks and minutes are saved in the data folder under <i>Meetings / ${esc(c.name)}</i>.
+        If this ACO's files belong in a different SharePoint site or folder, sync that folder to your computer and choose it here.</p>`}
+    <div class="row" style="margin-top:10px">
+      <button class="btn sm" data-docs-folder="link" ${storage.isSupported() && !storage.isDemo() ? '' : 'disabled'}>${f ? 'Change folder…' : 'Use a different folder…'}</button>
+      ${f ? `<button class="btn sm ghost" data-docs-folder="reset">Go back to the data folder</button>` : ''}
+    </div>
+  </div>`;
+}
+
+function bindDocsFolder(el, c) {
+  const local = $('#docs-local', el);
+  if (local) storage.getCompanyFolder(c.id).then(h => {
+    local.textContent = h ? `Linked on this computer to “${h.name}”.`
+      : `Not linked on this computer yet. You'll be asked to choose the synced “${c.docsFolder.name}” folder the first time you create a deck or minutes.`;
+  });
+  $$('[data-docs-folder]', el).forEach(b => b.onclick = async () => {
+    if (b.dataset.docsFolder === 'reset') {
+      if (!(await confirmDialog(`Save new ${c.name} decks and minutes in the data folder again? Files already in "${c.docsFolder.name}" stay where they are, and every coworker switches back.`, 'Go back'))) return;
+      await storage.unlinkCompanyFolder(c.id);
+      mutate(() => { company(c.id).docsFolder = null; });
+      return;
+    }
+    try {
+      const h = await storage.linkCompanyFolder(c.id);
+      mutate(() => { company(c.id).docsFolder = { name: h.name, setBy: userName(), setOn: todayISO() }; });
+      toast(`${c.name} decks and minutes will be saved to "${h.name}"`);
+    } catch (e) { if (e.name !== 'AbortError') toast(e.message, 'error'); }
+  });
 }
 
 /** Lets the user choose a .pptx/.docx and saves it as this company's template. */
