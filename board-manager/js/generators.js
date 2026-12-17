@@ -169,13 +169,13 @@ export function periodLabel(m) {
 }
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-/** e.g. "Q3_APA_ACO_Board_Meeting_12092026.pptx" or "December_2026_APA_ACO_Board_Meeting_12092026.pptx" */
+/** e.g. "Q3_Sunrise_ACO_Board_Meeting_12092026.pptx" or "December_2026_Sunrise_ACO_Board_Meeting_12092026.pptx" */
 export function deckFileName(m) {
   const co = company(m.companyId);
   const label = periodLabel(m);
   return `${label ? label + '_' : ''}${underscored(co.name)}_Board_Meeting_${mmddyyyy(m.date)}.pptx`;
 }
-/** e.g. "APA_ACO_BOD_Meeting_Minutes_12-09-2026.docx" */
+/** e.g. "Sunrise_ACO_BOD_Meeting_Minutes_12-09-2026.docx" */
 export function minutesFileName(m) {
   return `${underscored(company(m.companyId).name)}_BOD_Meeting_Minutes_${mmddyyyy(m.date, '-')}.docx`;
 }
@@ -375,7 +375,7 @@ export async function buildMinutes(m, templateBuf) {
 }
 const letters = 'abcdefghijklmnopqrstuvwxyz';
 
-/** "Dr. Young" + "approve the December 2025 board notes" → "Dr. Young moved to approve the December 2025 board notes." */
+/** "Dr. Rivera" + "approve the December 2025 board notes" → "Dr. Rivera moved to approve the December 2025 board notes." */
 function motionSentence(mover, raw) {
   let t = (raw || '').trim();
   if (!t) return `${mover} moved to [describe the motion].`;

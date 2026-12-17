@@ -262,12 +262,12 @@ export function meetingTitle(m) {
 
 export const HONORIFICS = ['', 'Dr.', 'Mr.', 'Ms.', 'Mrs.'];
 
-/** Name for attendee lists: "Dr. Thomas Lam", "Tyler Tracewski" (only "Dr." is shown in lists). */
+/** Name for attendee lists: "Dr. Maria Okafor", "Sam Bennett" (only "Dr." is shown in lists). */
 export function listName(p) {
   if (!p) return '';
   return (p.honorific === 'Dr.' && !/^dr\.?\s/i.test(p.name) ? 'Dr. ' : '') + p.name;
 }
-/** Name in sentences: "Dr. Lam", "Mr. Tracewski" (full name if no honorific is set). */
+/** Name in sentences: "Dr. Okafor", "Mr. Bennett" (full name if no honorific is set). */
 export function shortName(p) {
   if (!p) return '';
   const last = p.name.trim().split(/\s+/).pop();
@@ -281,7 +281,7 @@ function guestShort(name) {
 
 /**
  * Resolves a reference to someone at a meeting: a person id, or "guest:<id>".
- * form: 'short' (Dr. Lam) | 'list' (Dr. Thomas Lam)
+ * form: 'short' (Dr. Okafor) | 'list' (Dr. Maria Okafor)
  */
 export function refName(m, ref, form = 'short') {
   if (!ref) return '';
