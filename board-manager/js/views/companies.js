@@ -35,7 +35,7 @@ export function editCompany(c) {
     title: c ? 'Edit company' : 'Add company',
     body: `<div class="form-grid">
       <label class="field"><span>Display name</span><input type="text" name="name" value="${esc(c?.name)}" required></label>
-      <label class="field"><span>Legal name (used in minutes)</span><input type="text" name="legalName" value="${esc(c?.legalName)}" placeholder="e.g. APA ACO Inc."></label>
+      <label class="field"><span>Legal name (used in minutes)</span><input type="text" name="legalName" value="${esc(c?.legalName)}" placeholder="e.g. Sunrise ACO Inc."></label>
       <label class="field"><span>Short name in minutes, as in (the “ACO”)</span><input type="text" name="definedTerm" value="${esc(c?.definedTerm ?? 'Company')}"></label>
       <label class="field"><span>Time zone used in minutes</span>
         <select name="minutesTimeZone">${Object.entries(ZONES).map(([k, v]) => `<option value="${k}" ${(c?.minutesTimeZone || 'America/Los_Angeles') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -179,7 +179,7 @@ export function editSeat(seat) {
         <label class="field"><span>Start date</span><input type="date" name="startDate" value="${esc(seat.startDate || todayISO())}"></label>
         <label class="field" style="align-self:end"><span>&nbsp;</span>
           <label><input type="checkbox" name="paymentOptIn" ${seat.paymentOptIn ? 'checked' : ''}> Opted in for payment</label></label>
-        <label class="field"><span>Legal Business Name (LBN) for this board</span><input type="text" name="lbn" value="${esc(seat.lbn)}" placeholder="e.g. Thomas S Lam A Professional Corporation"></label>
+        <label class="field"><span>Legal Business Name (LBN) for this board</span><input type="text" name="lbn" value="${esc(seat.lbn)}" placeholder="e.g. Maria L Okafor A Professional Corporation"></label>
         <label class="field"><span>TIN for this board (if applicable)</span><input type="password" name="tin" value="${esc(seat.tin)}" autocomplete="off" placeholder="EIN or SSN"></label>
         ${!isNew && seat.endDate ? `
           <label class="field"><span>End date</span><input type="date" name="endDate" value="${esc(seat.endDate)}"></label>

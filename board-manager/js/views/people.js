@@ -12,13 +12,13 @@ export function personForm(p) {
     <div class="row" style="gap:8px;flex-wrap:nowrap">
       <label class="field" style="width:90px"><span>Title</span>
         <select name="honorific">${HONORIFICS.map(h => `<option value="${h}" ${p.honorific === h ? 'selected' : ''}>${h || 'None'}</option>`).join('')}</select></label>
-      <label class="field" style="flex:1"><span>Full name (without title)</span><input type="text" name="name" value="${esc(p.name)}" placeholder="e.g. Thomas Lam"></label>
+      <label class="field" style="flex:1"><span>Full name (without title)</span><input type="text" name="name" value="${esc(p.name)}" placeholder="e.g. Maria Okafor"></label>
     </div>
     <label class="field"><span>Email</span><input type="email" name="email" value="${esc(p.email)}"></label>
-    <label class="field"><span>Employer (optional)</span><input type="text" name="employer" value="${esc(p.employer)}" placeholder="e.g. Astrana Health"></label>
+    <label class="field"><span>Employer (optional)</span><input type="text" name="employer" value="${esc(p.employer)}" placeholder="e.g. Lakeview Health"></label>
     <label class="field full"><span>Notes</span><textarea name="notes" style="min-height:60px">${esc(p.notes)}</textarea></label>
     <p class="small muted full" style="margin:0">TIN and Legal Business Name are entered on each board seat, since they can differ by board.
-      Minutes list this person as “Dr. Thomas Lam” and refer to them as “Dr. Lam”.</p>
+      Minutes list this person as “Dr. Maria Okafor” and refer to them as “Dr. Okafor”.</p>
   </div>`;
 }
 export function readPersonForm(form) {

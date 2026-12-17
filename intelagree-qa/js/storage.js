@@ -126,7 +126,12 @@ export class Store {
     const names = (await this.b.list(dir)).filter(n => n.endsWith('.json'));
     const out = [];
     for (const n of names) {
-      try { const o = await this.readJSON(`${dir}/${n}`); if (o) out.push(o); }
+      try {
+        const o = await this.readJSON(`${dir}/${n}`);
+        // OneDrive keeps a clash as a copy like "<id>-LAPTOP.json"; listing it would show the record twice.
+        if (o && o.id && n !== `${o.id}.json`) { console.warn(`Skipped ${dir}/${n}: a sync copy of ${o.id}.json`); continue; }
+        if (o) out.push(o);
+      }
       catch (e) { console.warn(e); }
     }
     return out;

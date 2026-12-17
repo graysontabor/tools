@@ -123,25 +123,25 @@ export class ConflictError extends Error {
  */
 export async function save(data, userName, force = false) {
   if (demoMode) return;
-  if (!force) {
-    const remote = await remoteInfo();
-    if (remote && remote.rev !== baseRev) throw new ConflictError(remote);
-  }
+  const remote = await remoteInfo();
+  if (!force && remote && remote.rev !== baseRev) throw new ConflictError(remote);
+  if (remote) await dailyBackup(remote.data);   // before today's first change
   data.meta = data.meta || {};
-  data.meta.rev = (force ? Math.max(baseRev, (await remoteInfo())?.rev || 0) : baseRev) + 1;
+  data.meta.rev = (force ? Math.max(baseRev, remote?.rev || 0) : baseRev) + 1;
   data.meta.savedBy = userName || 'Unknown';
   data.meta.savedAt = new Date().toISOString();
   await writeText(dirHandle, DATA_FILE, JSON.stringify(data, null, 2));
   baseRev = data.meta.rev;
-  await dailyBackup(data);
 }
 
-/** Keeps one backup copy per day in a "backups" subfolder. */
+/** Keeps one backup per day in a "backups" subfolder: the data as it was before that day's first change.
+    It is never overwritten later that day, so a mistake can always be undone from it. */
 async function dailyBackup(data) {
   try {
     const backups = await dirHandle.getDirectoryHandle('backups', { create: true });
-    const day = new Date().toISOString().slice(0, 10);
-    await writeText(backups, `board-data-${day}.json`, JSON.stringify(data, null, 2));
+    const name = `board-data-${new Date().toISOString().slice(0, 10)}.json`;
+    try { await backups.getFileHandle(name); return; } catch (e) { if (e.name !== 'NotFoundError') throw e; }
+    await writeText(backups, name, JSON.stringify(data, null, 2));
   } catch (e) { console.warn('Backup failed', e); }
 }
 

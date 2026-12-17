@@ -66,7 +66,7 @@ Each time you reopen the app, click **Reconnect**. For security, the browser ask
 
 ## 3. Using it
 
-**Companies:** add your companies with the legal name (e.g. *APA ACO Inc.*), the short name used in minutes (*ACO*), and the time zone minutes are written in (Pacific by default).
+**Companies:** add your companies with the legal name (e.g. *Sunrise ACO Inc.*), the short name used in minutes (*ACO*), and the time zone minutes are written in (Pacific by default).
 **Templates (on each company's page), set up once per company:**
 - *Slide deck:* upload last quarter's final deck. **Create framework deck** copies it, changes the title-slide date and highlights all slide text yellow so the President knows what to update (tables are left alone). After each meeting, **Save final deck as template** on the Follow-up tab so next quarter starts from the latest version.
 - *Meeting minutes:* upload any past minutes for that company. Its logo, header (including the date beside the logo), footer and fonts are kept, and the body is rebuilt in your format.
@@ -74,7 +74,7 @@ Each time you reopen the app, click **Reconnect**. For security, the browser ask
  On a company's page, **+ Add board member** sets the person's title on that board, voting %, payment opt-in and start date.
 **End seat** moves someone to **Board history**. Their record and past attendance are kept.
 
-**Board members:** title, voting %, payment opt-in, **TIN** and **Legal Business Name (LBN)** are set on each board seat, so one person can use a different TIN/LBN on each board. Set each person's title (Dr., Mr., Ms.) separately from their name. Minutes then list them as "Dr. Thomas Lam" and refer to them as "Dr. Lam" or "Mr. Tracewski". One profile per person, even if they sit on several boards. Each profile holds their name, email, TIN (masked, with a *Show* link) and current company. Title, voting % and payment opt-in are stored per board seat, because they can differ between boards.
+**Board members:** title, voting %, payment opt-in, **TIN** and **Legal Business Name (LBN)** are set on each board seat, so one person can use a different TIN/LBN on each board. Set each person's title (Dr., Mr., Ms.) separately from their name. Minutes then list them as "Dr. Maria Okafor" and refer to them as "Dr. Okafor" or "Mr. Bennett". One profile per person, even if they sit on several boards. Each profile holds their name, email, TIN (masked, with a *Show* link) and current company. Title, voting % and payment opt-in are stored per board seat, because they can differ between boards.
 **Attendance** is the number of meetings marked *Present* ÷ the number of meetings the person was added to. Only meetings that have been held count.
 
 **Documents:** every board member and company record has a *Documents* section. Use **+ Upload document**, give it a name (e.g. "2026 W-9"), and click the name any time to download it. A copy is stored in your data folder.
@@ -88,11 +88,11 @@ Each time you reopen the app, click **Reconnect**. For security, the browser ask
 | **Follow-up** | Email the deck to attendees · **create the minutes in your house format** · action items · minutes approval |
 
 **What the minutes contain:** the header table (meeting, date/time in PT, place, roles, type, note taker, ✓/✗ attendance with voting %, guests), then *Call to Order*, one numbered item per agenda item (with **Motion / Second / Outcome** under it), *Next Meeting*, *Adjourn Meeting* and the signature.
-For agenda items, write your discussion notes the way you want them to read ("Mr. Tracewski presented the Board with…"). Comments are added after them, followed by "There were no (other) questions or concerns raised."
-For motions, type what was moved ("approve the December 2025 board notes as written"). The minutes turn that into "Dr. Young moved to approve…".
+For agenda items, write your discussion notes the way you want them to read ("Mr. Bennett presented the Board with…"). Comments are added after them, followed by "There were no (other) questions or concerns raised."
+For motions, type what was moved ("approve the December 2025 board notes as written"). The minutes turn that into "Dr. Rivera moved to approve…".
 Anything the app couldn't fill in appears in **[brackets] highlighted yellow**.
 
-**File names** follow your convention: `Q3_APA_ACO_Board_Meeting_12092026.pptx` or `December_2026_APA_ACO_Board_Meeting_12092026.pptx` (choose *Quarter*, *Month and year* or *No label* on each meeting; the choice carries over to that company's next meeting) and `APA_ACO_BOD_Meeting_Minutes_12-09-2026.docx`.
+**File names** follow your convention: `Q3_Sunrise_ACO_Board_Meeting_12092026.pptx` or `December_2026_Sunrise_ACO_Board_Meeting_12092026.pptx` (choose *Quarter*, *Month and year* or *No label* on each meeting; the choice carries over to that company's next meeting) and `Sunrise_ACO_BOD_Meeting_Minutes_12-09-2026.docx`.
 
 **Approving minutes:** when you create a company's next meeting, an *Approval of minutes* agenda item is added automatically. When that motion passes, the earlier meeting's minutes are marked approved. You can also mark them approved by hand.
 
