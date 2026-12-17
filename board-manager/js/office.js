@@ -58,7 +58,7 @@ export async function fillWordTemplate(templateBuf, bodyXml, { date } = {}) {
       if (xml.includes('<PublishDate>')) zip.file(name, xml.replace(/<PublishDate>[^<]*<\/PublishDate>/, `<PublishDate>${date}T00:00:00</PublishDate>`));
     }
   }
-  return zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+  return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
 }
 
 /**
@@ -127,7 +127,7 @@ export async function frameworkDeckFromTemplate(templateBuf, { date, highlight =
     if (highlight) xml = highlightAll(xml);
     zip.file(path, xml);
   }
-  const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' });
+  const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' });
   return { blob, slideCount: order.length };
 }
 

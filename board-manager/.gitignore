@@ -3,3 +3,4 @@ backups/
 Meetings/
 *.docx
 *.pptx
+!lib/minutes-base.docx
