@@ -1,6 +1,7 @@
 /* Settings: your name, data folder, checklist templates, backup/restore. */
-import { store, mutate, userName, setUserName, replaceData, normalize, saveNow, emptyData } from '../state.js';
+import { store, mutate, userName, setUserName, replaceData, normalize, saveNow, emptyData, hasUnsaved } from '../state.js';
 import * as storage from '../storage.js';
+import { appActions } from '../app.js';
 import { esc, uid, toast, confirmDialog, $, $$, ZONES, todayISO, ICON } from '../utils.js';
 
 export function render(el) {
@@ -29,6 +30,7 @@ export function render(el) {
           <button class="btn" id="reload" ${storage.isDemo() ? 'disabled' : ''}>Reload from folder</button>
           <button class="btn" id="change">Switch folder…</button>
         </div>
+        <div id="recent"></div>
         <hr class="sep">
         <div class="row">
           <button class="btn" id="export">Download backup (.json)</button>
@@ -53,18 +55,18 @@ export function render(el) {
     store.status = 'saved';
     toast('Reloaded');
   };
-  $('#change', el).onclick = async () => {
+  const switchTo = async pick => {
     if (storage.isDemo()) { location.reload(); return; }
     try {
-      const h = await storage.pickFolder();
-      storage.useFolder(h);
-      const d = await storage.load();
-      replaceData(d || emptyData());
-      if (!d) await saveNow(true);
-      store.status = 'saved';
+      const h = await pick();
+      if (!(await storage.hasPermission(h, true))) return toast('Permission was not granted', 'error');
+      if (hasUnsaved()) await saveNow();
+      await appActions.openFolder(h);
       toast(`Now using folder "${h.name}"`);
     } catch (e) { if (e.name !== 'AbortError') toast(e.message, 'error'); }
   };
+  $('#change', el).onclick = () => switchTo(storage.pickFolder);
+  renderRecent($('#recent', el), switchTo);
   $('#export', el).onclick = () => {
     storage.download(`board-data-backup-${todayISO()}.json`, new Blob([JSON.stringify(store.data, null, 2)], { type: 'application/json' }));
   };
@@ -99,6 +101,25 @@ export function render(el) {
       if (b.dataset.do === 'up' && i > 0) mutate(d => { const l = d.settings[key]; [l[i - 1], l[i]] = [l[i], l[i - 1]]; });
     };
   });
+}
+
+/** Other data folders opened on this computer, e.g. one per team's SharePoint site. */
+async function renderRecent(box, switchTo) {
+  const current = storage.getDirHandle();
+  const others = [];
+  for (const h of await storage.getRecentFolders()) if (!current || !(await h.isSameEntry(current).catch(() => false))) others.push(h);
+  if (!others.length || !box.isConnected) return;
+  box.innerHTML = `<p class="small muted" style="margin:12px 0 6px">Other data folders you've used on this computer:</p>
+    ${others.map((h, i) => `<div class="row" style="margin-bottom:6px">
+      <span>${esc(h.name)}</span>
+      <button class="btn sm" data-open="${i}">Open</button>
+      <button class="btn sm ghost" data-forget="${i}">Remove from list</button></div>`).join('')}`;
+  box.onclick = async e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.open) switchTo(async () => others[b.dataset.open]);
+    if (b.dataset.forget) { await storage.forgetRecent(others[b.dataset.forget]); b.parentElement.remove(); }
+  };
 }
 
 function templateCard(key, title) {

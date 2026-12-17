@@ -54,6 +54,24 @@ export async function getRememberedFolder() {
   try { return (await idbGet('dir')) || null; } catch { return null; }
 }
 
+/** Data folders opened before on this computer, most recent first (teams can each keep their own). */
+export async function getRecentFolders() {
+  try { return (await idbGet('recent')) || []; } catch { return []; }
+}
+async function remember(handle) {
+  const recent = [handle];
+  for (const h of await getRecentFolders()) {
+    if (recent.length < 8 && !(await h.isSameEntry(handle).catch(() => false))) recent.push(h);
+  }
+  await idbSet('recent', recent);
+  await idbSet('dir', handle);
+}
+export async function forgetRecent(handle) {
+  const keep = [];
+  for (const h of await getRecentFolders()) if (!(await h.isSameEntry(handle).catch(() => false))) keep.push(h);
+  await idbSet('recent', keep);
+}
+
 /** Checks (and optionally requests) read/write permission on a folder. */
 export async function hasPermission(handle, request = false) {
   const opts = { mode: 'readwrite' };
@@ -64,12 +82,24 @@ export async function hasPermission(handle, request = false) {
 
 /** Opens the folder picker. Must be called from a button click. */
 export async function pickFolder() {
-  const handle = await window.showDirectoryPicker({ id: 'board-manager', mode: 'readwrite' });
-  await idbSet('dir', handle);
-  return handle;
+  return window.showDirectoryPicker({ id: 'board-manager', mode: 'readwrite' });
 }
 
-export function useFolder(handle) { dirHandle = handle; demoMode = false; }
+export function useFolder(handle) { dirHandle = handle; demoMode = false; remember(handle).catch(() => {}); }
+
+/* ---------- A company's own folder for decks and minutes ----------
+   Folder handles can't be shared through board-data.json, so each person
+   links the company's SharePoint folder once on their own computer. */
+export async function getCompanyFolder(companyId) {
+  try { return (await idbGet('docs:' + companyId)) || null; } catch { return null; }
+}
+/** Opens the folder picker. Must be called from a button click. */
+export async function linkCompanyFolder(companyId) {
+  const handle = await window.showDirectoryPicker({ id: 'bm-docs-' + companyId, mode: 'readwrite' });
+  await idbSet('docs:' + companyId, handle);
+  return handle;
+}
+export async function unlinkCompanyFolder(companyId) { await idbSet('docs:' + companyId, null); }
 export function useDemo() { dirHandle = null; demoMode = true; }
 
 export async function forgetFolder() {
@@ -148,15 +178,16 @@ async function dailyBackup(data) {
 /* ---------- Writing generated documents (decks, minutes) ---------- */
 
 /**
- * Saves a Blob into a sub-path of the data folder, e.g. ["Meetings","Acme","2026-12-10"].
+ * Saves a Blob into a sub-path of the data folder (or of `root`, a company's own folder),
+ * e.g. ["Meetings","Acme","2026-12-10"].
  * In demo mode (or if it fails) the file is downloaded instead.
  * Returns a human-readable path, or null if it was downloaded.
  */
-export async function saveDocument(pathParts, fileName, blob) {
-  if (!demoMode && dirHandle) {
+export async function saveDocument(pathParts, fileName, blob, root = dirHandle) {
+  if (!demoMode && root) {
     try {
-      const ref = await writeNewFile(pathParts, fileName, blob);
-      return [dirHandle.name, ...ref.parts, ref.name].join(' / ');
+      const ref = await writeNewFile(pathParts, fileName, blob, root);
+      return [root.name, ...ref.parts, ref.name].join(' / ');
     } catch (e) {
       console.warn('Could not save into folder, downloading instead', e);
     }
@@ -186,15 +217,15 @@ async function freeName(dir, name) {
  * Writes a NEW file under the data folder (sub-folders are created as needed).
  * Returns { parts, name }: remember this to read the file later.
  */
-export async function writeNewFile(pathParts, fileName, blob) {
+export async function writeNewFile(pathParts, fileName, blob, root = dirHandle) {
   const parts = pathParts.map(safeName);
-  if (demoMode || !dirHandle) {
+  if (demoMode || !root) {
     let name = safeName(fileName), i = 2;
     while (memoryFiles.has([...parts, name].join('/'))) name = safeName(fileName).replace(/(\.[^.]+)?$/, ` (${i++})$1`);
     memoryFiles.set([...parts, name].join('/'), blob);
     return { parts, name };
   }
-  let dir = dirHandle;
+  let dir = root;
   for (const part of parts) dir = await dir.getDirectoryHandle(part, { create: true });
   const name = await freeName(dir, safeName(fileName));
   const fh = await dir.getFileHandle(name, { create: true });
