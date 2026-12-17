@@ -1,9 +1,9 @@
 // Part 1: prepare a template. Rough draft -> plan of attributes -> attributed version checked -> validated.
-import { S, list, load, save, saveFile } from './state.js';
+import { S, list, load, save, saveFile, remove } from './state.js';
 import { newTemplate, planAttributes, nowIso } from './model.js';
 import { findSpots, highlightedText, checkAttributed, manualSpot } from './prep.js';
 import { extractFile } from './extract.js';
-import { esc, ask, toast, pickFiles, fmtDay, fmtDate, badge, ICON } from './ui.js';
+import { esc, ask, modal, toast, pickFiles, fmtDay, fmtDate, badge, ICON } from './ui.js';
 
 let tpl = null;
 let view = 0; // which of the three stages is shown
@@ -51,7 +51,8 @@ export async function templateView() {
   const steps = ['Upload the rough draft and choose attributes', 'Upload the attributed version', 'Mark it validated'];
   const done = [tpl.planDone, !!tpl.check?.ok || !!tpl.validated, !!tpl.validated];
   return `<p class="crumbs"><a href="#/templates">Templates</a></p>
-    <div class="page-head"><h2>${esc(tpl.name)} <span class="muted">version ${tpl.version}</span></h2>${statusOf(tpl)}</div>
+    <div class="page-head"><h2>${esc(tpl.name)} <span class="muted">version ${tpl.version}</span></h2>
+      <div class="row">${statusOf(tpl)}<button class="btn sm danger" data-act="tp-delete">Delete template</button></div></div>
     <div class="stepper">${steps.map((s, i) => `<button class="stp ${done[i] ? 'signed' : ''} ${i === stage && !done[i] ? 'current' : ''} ${i === view ? 'sel' : ''}" data-act="tp-view" data-i="${i}" ${i > stage ? 'disabled' : ''}>
       <span class="stp-n">${done[i] ? ICON.check : i + 1}</span><span class="stp-t">${s}</span></button>`).join('')}</div>
     ${[planView, attributedView, validateView][view]()}`;
@@ -154,6 +155,24 @@ export const actions = {
     if (r) await createTemplate(r.name.trim());
   },
   'tp-next': async el => createTemplate(el.dataset.name),
+  'tp-delete': async () => {
+    const [scripts, tests] = await Promise.all([list('scripts'), list('tests')]);
+    // Signed-off tests keep their own copy of the template's name and version, so only work still in use blocks a delete.
+    const users = [...scripts.filter(s => s.templateId === tpl.id).map(s => `the script "${s.name}"`),
+      ...tests.filter(t => t.template?.id === tpl.id && !t.signoff).map(t => `an unfinished test of "${t.script.name}"${t.assignee ? ` for ${t.assignee}` : ''}`)];
+    if (users.length) {
+      return modal(`<h3>This template is still in use</h3><p>${esc(templateLabel(tpl))} can't be deleted while it is used by:</p>
+        <ul>${users.map(u => `<li>${esc(u)}</li>`).join('')}</ul><p>Choose another template in those scripts, and finish or sign off those tests, then try again.</p>
+        <div class="row end"><button class="btn primary" data-act="close-modal">OK</button></div>`);
+    }
+    const ok = await ask({ title: `Delete ${templateLabel(tpl)}?`, body: `This removes the template from the tool for everyone. Signed-off tests keep their record of it, and the uploaded Word files stay in the shared folder. This can't be undone in the tool.`, okText: 'Delete template', danger: true });
+    if (!ok) return;
+    clearTimeout(saveTimer);
+    await remove('templates', tpl.id);
+    toast(`Deleted ${templateLabel(tpl)}`);
+    tpl = null; await loadAttrSuggestions();
+    location.hash = '#/templates';
+  },
   'tp-view': async (el, ctx) => { view = +el.dataset.i; ctx.rerender(); },
   'tp-draft': async (el, ctx) => {
     const [f] = await pickFiles({ accept: '.docx,.pdf' }); if (!f) return;

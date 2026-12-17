@@ -15,6 +15,7 @@ The tool has two linked parts. The template that passes part 1 is the one the te
 2. For each spot, click **Make attribute** (and type the IntelAgree attribute name, such as `$Legal Entity Name`) or **Leave as text**. You can add spots the tool missed, and split a repeated spot to decide each place separately.
 3. **Upload the attributed version.** The tool checks that every planned spot now holds its attribute (and how many times), that no blanks or brackets are left, that no unplanned attributes appeared, and that no other wording changed.
 4. **Mark it validated** by typing your name. If the check found differences, you must explain why they are fine. Each new upload of the same template becomes the next version.
+5. **Delete a template** with *Delete template* on its page, after confirming. A template a script still uses, or that an unfinished test is checking against, can't be deleted until those move on. Signed-off tests keep their record of it, and its uploaded files stay in the shared folder.
 
 ### Part 2: Testing scripts
 - **Write a script** by hand: pick the validated template it tests, write each step's instructions, and add things to check off. Each check is either *Action done* or *In the template* (with the template's attributes one click away). A step can be for a named person or anyone, and can ask for the generated agreement. Fill in **test values** (or click *Fill with made-up values*) for teammates to type into IntelAgree.

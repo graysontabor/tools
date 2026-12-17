@@ -32,6 +32,8 @@ export function save(kind, rec) {
   return S.store.saveRecord(`${DIRS[kind]}/${rec.id}.json`, rec);
 }
 
+export const remove = (kind, id) => S.store.remove(`${DIRS[kind]}/${id}.json`);
+
 export async function saveFile(kind, id, name, blob) {
   const path = `${PATHS.files(kind, id)}/${Date.now().toString(36)}-${safeName(name)}`;
   await S.store.writeFile(path, blob);

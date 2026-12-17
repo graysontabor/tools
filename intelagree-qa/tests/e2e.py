@@ -103,5 +103,17 @@ with sync_playwright() as p:
     page.wait_for_selector("text=Root causes so far")
     page.goto(URL + "#/compare"); page.wait_for_selector("text=Quick compare"); shot(page, "16-quick")
     page.goto(URL + "#/"); page.wait_for_timeout(300); shot(page, "17-home-owner")
+
+    # ---- Delete templates: one a script still uses is refused, an unused one goes after confirming
+    page.goto(URL + "#/templates"); page.click("text=Version 1"); page.wait_for_selector("[data-act=tp-delete]")
+    page.click("[data-act=tp-delete]"); page.wait_for_selector("text=This template is still in use"); shot(page, "18-delete-blocked")
+    page.click(".modal .row [data-act=close-modal]")
+    page.goto(URL + "#/templates"); page.click("[data-act=tp-new]"); submit_ask(page, {"name": "Throwaway template"})
+    page.wait_for_selector("[data-act=tp-delete]"); page.click("[data-act=tp-delete]")
+    page.wait_for_selector("text=Delete Throwaway template, version 1?"); shot(page, "19-delete-confirm")
+    page.click(".modal form button:not([data-act])"); page.wait_for_selector("text=Start a new template")
+    page.wait_for_timeout(300)
+    assert page.locator(".card h3", has_text="Throwaway template").count() == 0, "deleted template still listed"
+    assert page.locator(".card h3", has_text="LEAD Fee Reduction Agreement").count() > 0, "in-use template was deleted"
     b.close()
 print("ERRORS:", errors)
