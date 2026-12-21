@@ -280,7 +280,7 @@ function bindDocsFolder(el, c) {
   const local = $('#docs-local', el);
   if (local) storage.getCompanyFolder(c.id).then(h => {
     local.textContent = h ? `Linked on this computer to “${h.name}”.`
-      : `Not linked on this computer yet. You'll be asked to choose the synced “${c.docsFolder.name}” folder the first time you create a deck or minutes.`;
+      : `Not linked on this computer. You don't need it to see this ACO's board, meetings and documents; you'll only be asked for the synced “${c.docsFolder.name}” folder if you create a deck or minutes.`;
   });
   $$('[data-docs-folder]', el).forEach(b => b.onclick = async () => {
     if (b.dataset.docsFolder === 'reset') {

@@ -57,7 +57,7 @@ Each time you reopen the app, click **Reconnect**. For security, the browser ask
 
 ### Using more than one SharePoint location
 
-- **A company's decks and minutes in their own folder.** On the company's page, under *Decks and minutes folder*, click **Use a different folder…** and pick that ACO's synced SharePoint folder. New decks and minutes for that company go there, in a sub-folder per meeting date. Everyone sees which folder was chosen; each coworker is asked to pick their own synced copy of it the first time they create a deck or minutes. **Go back to the data folder** undoes it (files already saved stay where they are).
+- **A company's decks and minutes in their own folder.** On the company's page, under *Decks and minutes folder*, click **Use a different folder…** and pick that ACO's synced SharePoint folder. New decks and minutes for that company go there, in a sub-folder per meeting date. Everyone sees which folder was chosen; each coworker is asked to pick their own synced copy of it the first time they create a deck or minutes. Anyone who opens the same data folder (a manager, for example) sees every ACO, its board members and meetings, whether or not that ACO's decks and minutes go to another folder; they only need the other folder synced if they create decks or minutes. **Go back to the data folder** undoes it (files already saved stay where they are).
 - **Separate data folders for separate teams.** A team can keep its own `board-data.json` in its own SharePoint folder. Use **Settings → Switch folder…** to open another one. Folders you've opened before are listed on the start screen and in Settings, so switching is one click.
 
 ### Working at the same time as a coworker
